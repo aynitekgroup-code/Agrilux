@@ -2632,6 +2632,13 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
           <span className="truncate">{(SECCIONES_FLOTA.find((s) => s.id === seccionFlota) || SECCIONES_FLOTA[0]).label}</span>
         </button>
         <button type="button" onClick={mostrarTodasLasUnidades} className="absolute right-3 top-3 z-[1000] rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 shadow">Ver todas las máquinas</button>
+        <div className="absolute right-3 top-16 z-[1000] flex max-w-[70%] flex-col items-end gap-1">
+          <button type="button" onClick={toggleVoiceSearch} aria-label={listening ? 'Búsqueda por voz escuchando' : 'Buscar por voz'} aria-pressed={listening} className={`flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold text-white shadow-lg focus:outline-none focus:ring-4 focus:ring-emerald-200 ${listening ? 'bg-red-600' : 'bg-emerald-700'}`}>
+            {SpeechRecognitionCtor || Capacitor.isNativePlatform() ? <Mic size={19} /> : <MicOff size={19} />}
+            {listening ? 'Escuchando…' : 'Buscar por voz'}
+          </button>
+          {voiceMessage && <p role="status" aria-live="polite" className="max-w-64 rounded-lg bg-white px-2 py-1 text-xs text-slate-800 shadow">{voiceMessage}</p>}
+        </div>
         <MapContainer
           className={`${vistaSatelite ? 'fleet-map fleet-map--satelite' : 'fleet-map'} h-[calc(100dvh-2.8rem)] min-h-[250px]`}
           center={[-6.78, -79.83]}
