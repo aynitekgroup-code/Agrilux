@@ -58,6 +58,7 @@ import { STATUS_META } from './fleetTokens';
 import { supabase } from '../../../lib/supabase';
 import { textoUbicacionVoz } from '../../../lib/vozUbicacion';
 import { placasFoneticas, clavePlacaFonetica, aliasVozUnidad, unidadesAliasVoz } from '../../../lib/placaFonetica';
+import { sugerenciasVozUnidades } from '../../../lib/busquedaVozMapa';
 
 const VozAgrilux = registerPlugin('VozAgrilux');
 
@@ -516,6 +517,8 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
   const [focusUnidadRequest, setFocusUnidadRequest] = useState(null);
   const [listening, setListening] = useState(false);
   const [voiceMessage, setVoiceMessage] = useState('');
+  const [voiceSuggestions, setVoiceSuggestions] = useState([]);
+  const voiceSearchSequence = useRef(0);
   const [listeningUnit, setListeningUnit] = useState(false);
   const [voiceUnitMessage, setVoiceUnitMessage] = useState('');
   // FASE 3.8: mapa llamativo — filtro por grupo (leyenda / JARVIS) y vista satélite.
@@ -1832,17 +1835,23 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
 
   /* ----- Búsqueda por voz ----- */
 
-  const applyVoiceResult = async (transcript) => {
+  const applyVoiceResult = async (transcript, alternativas = []) => {
+    const secuencia = ++voiceSearchSequence.current;
+    setVoiceSuggestions([]);
     const cleaned = stripVoiceCommand(transcript);
     const query = normalizeText(cleaned);
     const clave = normalizarVozPlaca(cleaned);
     if (!query) { setVoiceMessage('Di el nombre de una máquina, placa, área o geocerca.'); return; }
     const unidades = [...new Map([...unidadesMaestro, ...vehiclesConPosicion].filter((v) => v.placa).map((v) => [v.placa, v])).values()];
-    const candidatas = unidades.filter((v) => [v.placa, v.descripcion, v.modelo, v.area, v.area_operativa, areasHunter[normalizarVozPlaca(v.placa)], v.grupo, gruposPorPlaca[v.placa]].filter(Boolean).some((campo) => normalizeText(campo).includes(query) || (clave.length >= 2 && normalizarVozPlaca(campo).includes(clave))));
+    const consultas = [...new Set([transcript, ...alternativas].filter(Boolean).map(stripVoiceCommand))];
+    const candidatas = unidades.filter((v) => consultas.some((texto) => {
+      const q = normalizeText(texto), c = normalizarVozPlaca(texto);
+      return q && [v.placa, v.descripcion, v.modelo, v.area, v.area_operativa, areasHunter[normalizarVozPlaca(v.placa)], v.grupo, gruposPorPlaca[v.placa]].filter(Boolean).some((campo) => normalizeText(campo).includes(q) || (c.length >= 2 && normalizarVozPlaca(campo).includes(c)));
+    }));
     const foneticas = placasFoneticas(unidades, cleaned);
     const alias = unidadesAliasVoz(unidades, cleaned);
     const exactas = candidatas.filter((v) => normalizarVozPlaca(v.placa) === clave);
-    const seleccionables = foneticas.length ? foneticas : exactas.length ? exactas : candidatas.length ? candidatas : alias;
+    const seleccionables = candidatas.length > 1 ? candidatas : foneticas.length ? foneticas : exactas.length ? exactas : candidatas.length ? candidatas : alias;
     if (seleccionables.length === 1) {
       setGeofenceSearch(''); setResultsOpen(false); setBusquedaRuta('');
       selectUnidadRuta(seleccionables[0].placa);
@@ -1851,8 +1860,9 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
       return;
     }
     if (seleccionables.length > 1) {
-      setGeofenceSearch(''); setResultsOpen(false); setBusquedaRuta(alias.length && !candidatas.length ? aliasVozUnidad(cleaned) : cleaned);
-      setVoiceMessage(`Encontré ${seleccionables.length} máquinas. Elige una en la lista de máquinas.`);
+      setGeofenceSearch(''); setResultsOpen(false);
+      setVoiceSuggestions(seleccionables.slice(0, 8).map((v) => ({ tipo: 'unidad', id: v.placa, nombre: v.placa })));
+      setVoiceMessage(`Encontré ${seleccionables.length} máquinas. Elige una de las opciones.`);
       decir('Encontré varias máquinas. Selecciona una en la lista.');
       return;
     }
@@ -1865,21 +1875,26 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
     setGeofenceSearch(usedQuery);
     if (!matches.length) {
       setResultsOpen(false);
+      const parecidas = sugerenciasVozUnidades(unidades, consultas);
+      const sugerencias = parecidas.map((v) => ({ tipo: 'unidad', id: v.placa, nombre: v.placa }));
+      setVoiceSuggestions(sugerencias);
       setVoiceMessage('Buscando una coincidencia con el asistente…');
       try {
-        const respuesta = await fetch('/api/voice-assistant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ modo: 'mapa', mensaje: transcript, historial: [], geocercas: resumenGeocercasParaIA(geofences), unidades: resumenUnidadesParaIA(unidades), seleccion: null }) });
+        const respuesta = await fetch('/api/voice-assistant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(30000), body: JSON.stringify({ modo: 'mapa', mensaje: `Búsqueda por voz. Transcripción principal: ${transcript}. Alternativas del reconocimiento: ${alternativas.join(' / ')}. Si hay dudas no elijas una máquina al azar.`, historial: [], geocercas: resumenGeocercasParaIA(geofences), unidades: resumenUnidadesParaIA(unidades), seleccion: null }) });
         if (!respuesta.ok) throw new Error('Asistente no disponible');
         const data = await respuesta.json();
+        if (secuencia !== voiceSearchSequence.current) return;
         const acciones = (Array.isArray(data.acciones) ? data.acciones : []).filter((a) => ['enfocar_unidad', 'enfocar', 'seleccionar'].includes(a?.tipo));
-        if (acciones.length === 1) {
-          const accion = acciones[0];
+        for (const accion of acciones) {
           const unidad = accion.tipo === 'enfocar_unidad' && unidades.find((v) => normalizeText(v.placa) === normalizeText(accion.placa));
           const geocerca = accion.tipo !== 'enfocar_unidad' && geofences.find((g) => String(g.id) === String(accion.geocerca_id));
-          if (unidad) { setGeofenceSearch(''); selectUnidadRuta(unidad.placa); setVoiceMessage(`El asistente sugirió la máquina «${unidad.placa}». Comprueba que sea la correcta.`); leerVentanaUnidad(unidad); return; }
-          if (geocerca) { setGeofenceSearch(geocerca.nombre); focusGeofence(geocerca); setVoiceMessage(`El asistente sugirió la geocerca «${geocerca.nombre}». Comprueba que sea la correcta.`); return; }
+          if (unidad && !sugerencias.some((s) => s.tipo === 'unidad' && s.id === unidad.placa)) sugerencias.push({ tipo: 'unidad', id: unidad.placa, nombre: unidad.placa });
+          if (geocerca) sugerencias.push({ tipo: 'geocerca', id: geocerca.id, nombre: geocerca.nombre });
         }
       } catch { /* La búsqueda local sigue disponible si falla el asistente. */ }
-      setVoiceMessage(`No encontré «${transcript}». Prueba el nombre completo, placa o área.`);
+      if (secuencia !== voiceSearchSequence.current) return;
+      setVoiceSuggestions(sugerencias.slice(0, 8));
+      setVoiceMessage(sugerencias.length ? `Escuché «${transcript}». ¿Buscabas alguna de estas opciones?` : `Escuché «${transcript}», pero no encontré coincidencias. Di la placa completa o escríbela.`);
       return;
     }
     const [best] = matches;
@@ -1895,6 +1910,7 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
   applyVoiceRef.current = applyVoiceResult;
 
   const toggleVoiceSearch = async () => {
+    if (!listening) { voiceSearchSequence.current++; setVoiceSuggestions([]); }
     if (Capacitor.isNativePlatform()) {
       if (listening) return;
       const plugin = (await loadNativeSpeechRecognition())?.plugin;
@@ -1916,8 +1932,8 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
         setListening(true);
         setVoiceMessage('Escuchando… di una máquina, placa, área o geocerca.');
         const resultado = await plugin.start({ language: 'es-PE', maxResults: 5, prompt: 'Di una máquina, placa, área o geocerca', popup: true, partialResults: false });
-        const texto = (resultado?.matches || []).find((valor) => valor?.trim())?.trim();
-        if (texto) applyVoiceRef.current?.(texto);
+        const opciones = (resultado?.matches || []).filter((valor) => valor?.trim()).map((valor) => valor.trim());
+        if (opciones.length) applyVoiceRef.current?.(opciones[0], opciones.slice(1));
         else setVoiceMessage('No te escuché. Toca el micrófono e inténtalo de nuevo.');
       } catch {
         setVoiceMessage('No se pudo reconocer la voz. Revisa el micrófono y la conexión a internet.');
@@ -1939,7 +1955,7 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
     recognition.lang = 'es-PE';
     recognition.interimResults = true;
     recognition.continuous = false;
-    recognition.maxAlternatives = 1;
+    recognition.maxAlternatives = 5;
 
     recognition.onstart = () => {
       setListening(true);
@@ -1953,7 +1969,9 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
       if (!transcript) return;
       const isFinal = event.results[event.results.length - 1]?.isFinal;
       if (isFinal) {
-        applyVoiceRef.current?.(transcript);
+        const ultimo = event.results[event.results.length - 1];
+        const alternativas = event.results.length === 1 ? Array.from(ultimo).slice(1).map((r) => r.transcript).filter(Boolean) : [];
+        applyVoiceRef.current?.(transcript, alternativas);
       } else {
         setGeofenceSearch(transcript);
         setResultsOpen(false);
@@ -2638,6 +2656,22 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
             {listening ? 'Escuchando…' : 'Buscar por voz'}
           </button>
           {voiceMessage && <p role="status" aria-live="polite" className="max-w-64 rounded-lg bg-white px-2 py-1 text-xs text-slate-800 shadow">{voiceMessage}</p>}
+          {voiceSuggestions.length > 0 && <div className="max-h-48 w-60 max-w-full overflow-y-auto rounded-lg border border-emerald-200 bg-white p-1 shadow-lg" aria-label="Posibles coincidencias de voz">
+            {voiceSuggestions.map((s) => <button key={`${s.tipo}-${s.id}`} type="button" className="block min-h-11 w-full rounded px-3 py-2 text-left text-sm text-slate-800 hover:bg-emerald-50" onClick={() => {
+              voiceSearchSequence.current++;
+              setVoiceSuggestions([]);
+              if (s.tipo === 'unidad') {
+                const unidad = [...vehiclesConPosicion, ...unidadesMaestro].find((v) => v.placa === s.id);
+                if (!unidad) { setVoiceMessage('La unidad ya no está disponible. Vuelve a buscar.'); return; }
+                setGeofenceSearch(''); selectUnidadRuta(unidad.placa); leerVentanaUnidad(unidad);
+              } else {
+                const geocerca = geofences.find((g) => String(g.id) === String(s.id));
+                if (!geocerca) { setVoiceMessage('La geocerca ya no está disponible. Vuelve a buscar.'); return; }
+                setGeofenceSearch(geocerca.nombre); focusGeofence(geocerca);
+              }
+              setVoiceMessage(`Seleccionaste «${s.nombre}».`);
+            }}>{s.nombre} <span className="text-xs text-slate-500">· {s.tipo === 'unidad' ? 'máquina' : 'geocerca'}</span></button>)}
+          </div>}
         </div>
         <MapContainer
           className={`${vistaSatelite ? 'fleet-map fleet-map--satelite' : 'fleet-map'} h-[calc(100dvh-2.8rem)] min-h-[250px]`}

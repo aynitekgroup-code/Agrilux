@@ -742,7 +742,7 @@ REGLAS DE ACCIÓN:
 - Si quiere ver SOLO un grupo (solo oficinas, solo distritos, solo linderos): {"tipo":"filtrar_grupo","grupo":"oficina"|"distrito"|"autorizada"}.
 - Si quiere ver todo de nuevo o quitar filtros: {"tipo":"limpiar"}.
 - Si quiere encuadrar todas las geocercas: {"tipo":"ajustar_todo"}.
-- Usa el id/placa EXACTO del contexto. Si dudas entre varias, elige la más probable y di cuál elegiste.
+- Usa el id/placa EXACTO del contexto. Si hay dudas o varias coincidencias, no elijas al azar: pide aclaración y devuelve acciones vacías.
 - Si la pregunta no necesita acción (conteo, comparación, cuántas hay), responde con "acciones": [].
 - NUNCA inventes ids, placas ni nombres: usa solo los del contexto.
 
