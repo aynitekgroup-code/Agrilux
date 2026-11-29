@@ -1,29 +1,112 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FileSpreadsheet, MapPinned, RefreshCw, Search, Share2 } from 'lucide-react';
+import { FileSpreadsheet, Gauge, MapPinned, Radio, RotateCw, Share2 } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 import { compararUnidades } from '../../../lib/agrotrackReporteFilas';
+import { formatearFechaHora, formatearFechaLarga } from '../../../lib/agrotrackFlota';
 import { exportarStatusHunterExcel, geocercaHunter } from '../../../lib/hunterStatusExport';
-import { agruparUnidadesHunter, filtrarUnidadesHunter, opcionesFiltrosHunter } from '../../../lib/hunterStatusFiltros';
-import { estadoHunter as estado } from '../../../lib/hunterEstado';
+import { filtrarUnidadesHunter, opcionesFiltrosHunter } from '../../../lib/hunterStatusFiltros';
+import { describirLatidoHunter, estadoHunter } from '../../../lib/hunterEstado';
 import { imagenStatusHunter, prepararStatusCompartido } from '../../../lib/hunterCompartir';
-import { ControlesFiltroUnidadGrupo } from './reportesComunes';
+import {
+  BotonVerMas,
+  ControlesFiltroUnidadGrupo,
+  ControlesRango,
+  CuerpoEstado,
+  RelojEnVivo,
+  numero,
+  useLimiteFilas,
+  useRango,
+} from './reportesComunes';
 
-const COLUMNAS = ['Unidad', 'Área', 'Geocerca', 'Última posición', 'Estado', 'Velocidad', 'Dirección', 'Sincronización'];
-const fecha = (valor) => valor ? new Date(valor).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'short' }) : '—';
-const normalizarBusqueda = (valor) => String(valor ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
+/**
+ * Reporte "Status de maquinaria · Hunter 360" con la MISMA estructura que el
+ * de Zonar (FleetUnitStatus): cabecera con reloj de Perú y "Generado", chip
+ * "En línea · leído hace…", botones Actualizar/Excel, toggle Tiempo real /
+ * Histórico, filtros Mostrar + unidad/grupo + geocerca, tabla plana de 15
+ * filas con "Ver más" y pie con los conteos.
+ *
+ * Los datos siguen siendo EXCLUSIVAMENTE de Hunter (agrotrack_hunter_*): aquí
+ * no se consulta nada de Zonar. La clasificación es la de estadoHunter, que
+ * describe la última posición, no el trabajo efectivo.
+ *
+ * MODO HISTÓRICO: Hunter solo guarda la ÚLTIMA posición de cada unidad (no hay
+ * historial de posiciones), así que el rango marca qué unidades tienen su
+ * última posición dentro del rango elegido. Las que no quedan como
+ * "Sin reporte en el rango" con las columnas de posición vacías: nunca se
+ * promete una posición que Hunter no conserva.
+ */
+const COLUMNAS = [
+  { label: 'Unidad', clase: 'text-left' },
+  { label: 'Área', clase: 'text-left' },
+  { label: 'Geocerca', clase: 'text-left' },
+  { label: 'Última posición', clase: 'text-left' },
+  { label: 'Estado', clase: 'text-left' },
+  { label: 'Velocidad', clase: 'text-right' },
+  { label: 'Dirección', clase: 'text-left' },
+  { label: 'Sincronización', clase: 'text-left' },
+];
+
+/** La pantalla Hunter se recarga sola cada minuto (como el agente de Zonar). */
+const AUTOREFRESCO_MS = 60 * 1000;
+
+const FUERA = 'Sin reporte en el rango';
+
+const CATEGORIAS = ['En movimiento', 'Encendido / movimiento lento', 'Encendido / detenido', 'Apagado', 'Sin reporte reciente', 'Desconocido'];
+
+const TONOS = {
+  'En movimiento': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  'Encendido / movimiento lento': 'bg-amber-50 text-amber-700 border-amber-200',
+  'Encendido / detenido': 'bg-orange-50 text-orange-700 border-orange-200',
+  'Apagado': 'bg-slate-100 text-slate-600 border-slate-200',
+  'Sin reporte reciente': 'bg-rose-50 text-rose-700 border-rose-200',
+  'Desconocido': 'bg-slate-50 text-slate-500 border-slate-200',
+  [FUERA]: 'bg-rose-50 text-rose-700 border-rose-300',
+};
+
+/** Etiquetas cortas del pie (como "En ruta"/"Detenidas" en Zonar). */
+const CUENTAS = {
+  'En movimiento': 'En movimiento',
+  'Encendido / movimiento lento': 'Lento',
+  'Encendido / detenido': 'Detenidas',
+  'Apagado': 'Apagado',
+  'Sin reporte reciente': 'Sin conexión',
+  'Desconocido': 'Desconocidas',
+  [FUERA]: 'Fuera del rango',
+};
+
+function dentroDeRango(iso, desdeMs, hastaMs) {
+  const t = Date.parse(iso || '');
+  if (!Number.isFinite(t)) return false;
+  if (Number.isFinite(desdeMs) && t < desdeMs) return false;
+  if (Number.isFinite(hastaMs) && t > hastaMs) return false;
+  return true;
+}
+
+function ChipEstado({ etiqueta }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-semibold whitespace-nowrap border ${TONOS[etiqueta] || TONOS.Desconocido}`}>
+      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-70" aria-hidden="true" />
+      {etiqueta}
+    </span>
+  );
+}
+
 export default function HunterEstadoVivo({ empresaId }) {
   const [filas, setFilas] = useState([]);
   const [estadoCarga, setEstadoCarga] = useState('cargando');
   const [error, setError] = useState('');
-  const [ahora, setAhora] = useState(Date.now());
+  const [ahora, setAhora] = useState(() => Date.now());
   const [intento, setIntento] = useState(0);
-  const [busqueda, setBusqueda] = useState('');
-  const [filtroEstado, setFiltroEstado] = useState('todos');
+  const [generadoEn, setGeneradoEn] = useState(null);
+
+  // Modo TIEMPO REAL (default): última posición de cada unidad en
+  // agrotrack_hunter_estado_vivo. "Histórico" aplica el rango elegido sobre
+  // esa misma última posición (Hunter no guarda historial de posiciones).
+  const [tiempoReal, setTiempoReal] = useState(true);
+
   const [mostrar, setMostrar] = useState('grupos');
   const [opcionFiltro, setOpcionFiltro] = useState('');
   const [filtroGeocerca, setFiltroGeocerca] = useState('');
-  const [filtroArea, setFiltroArea] = useState('');
-  const [agrupar, setAgrupar] = useState('grupo');
   const [gruposDisponibles, setGruposDisponibles] = useState(true);
   const [areasDisponibles, setAreasDisponibles] = useState(true);
   const [geocercasDisponibles, setGeocercasDisponibles] = useState(true);
@@ -31,6 +114,39 @@ export default function HunterEstadoVivo({ empresaId }) {
   const [errorDescarga, setErrorDescarga] = useState('');
   const [compartiendo, setCompartiendo] = useState(false);
   const [avisoCompartir, setAvisoCompartir] = useState('');
+
+  // Última sincronización del lote Hunter (todas las filas se guardan juntas).
+  const ultimaSincronizacion = useMemo(() => {
+    let max = 0;
+    for (const f of filas) {
+      const t = Date.parse(f.actualizado_en || f.fecha || '');
+      if (Number.isFinite(t) && t > max) max = t;
+    }
+    return max ? new Date(max).toISOString() : null;
+  }, [filas]);
+
+  const latido = describirLatidoHunter(ultimaSincronizacion, new Date(ahora));
+
+  // Periodo "último dato Hunter" para precargar el selector de rango
+  // (mismo papel que agrotrack_posiciones del reporte de Zonar).
+  const periodo = useMemo(() => {
+    let min = Infinity;
+    let max = -Infinity;
+    for (const f of filas) {
+      const t = Date.parse(f.actualizado_en || f.fecha || '');
+      if (!Number.isFinite(t)) continue;
+      if (t < min) min = t;
+      if (t > max) max = t;
+    }
+    return Number.isFinite(min) ? { desde: new Date(min).toISOString(), hasta: new Date(max).toISOString() } : null;
+  }, [filas]);
+
+  const {
+    rango, setRango, dia, setDia, mes, setMes,
+    desdeHora, setDesdeHora, hastaHora, setHastaHora,
+    consulta, pendienteDeFecha,
+  } = useRango(periodo);
+
   useEffect(() => {
     if (!empresaId) return undefined;
     let activo = true;
@@ -77,193 +193,384 @@ export default function HunterEstadoVivo({ empresaId }) {
           todas.push(...(data || []).map((f) => ({ ...f, departamento: porEquipo.get(f.equipo_id) || null, area_operativa: areasPorEquipo.get(f.equipo_id) || null, grupos_operativos: gruposPorEquipo.get(f.equipo_id) || [] })));
           if ((data || []).length < 200) break;
         }
-        if (activo) { setFilas(todas); setAhora(Date.now()); setError(''); setEstadoCarga('listo'); }
+        if (activo) {
+          setFilas(todas);
+          setAhora(Date.now());
+          setGeneradoEn(new Date());
+          setError('');
+          setEstadoCarga(todas.length ? 'listo' : 'vacio');
+        }
       } catch (e) {
-        if (activo) { setError(e?.code === '42P01' || e?.code === 'PGRST205' ? 'Ejecuta scripts/agrotrack-hunter-tiempo-real.sql en Supabase.' : e?.message || 'No se pudo consultar Hunter.'); setEstadoCarga('error'); }
+        if (activo) {
+          setError(e?.code === '42P01' || e?.code === 'PGRST205' ? 'Ejecuta scripts/agrotrack-hunter-tiempo-real.sql en Supabase.' : e?.message || 'No se pudo consultar Hunter.');
+          setEstadoCarga('error');
+        }
       }
     }
     cargar(false);
-    const timer = setInterval(() => cargar(true), 60000);
+    const timer = setInterval(() => cargar(true), AUTOREFRESCO_MS);
     return () => { activo = false; clearInterval(timer); };
   }, [empresaId, intento]);
-  const categorias = ['En movimiento', 'Encendido / movimiento lento', 'Encendido / detenido', 'Apagado', 'Sin reporte reciente', 'Desconocido'];
-  const conteos = useMemo(() => Object.fromEntries(categorias.map((c) => [c, filas.filter((f) => estado(f, ahora) === c).length])), [filas, ahora]);
+
   const ordenadas = useMemo(() => [...filas].sort(compararUnidades), [filas]);
   const opciones = useMemo(() => opcionesFiltrosHunter(ordenadas), [ordenadas]);
-  const visibles = useMemo(() => {
-    const consulta = normalizarBusqueda(busqueda.trim());
-    const placa = consulta.replace(/[^a-z0-9]/g, '');
-    return filtrarUnidadesHunter(ordenadas, { mostrar, opcionFiltro, filtroGeocerca, filtroArea }).filter((f) => {
-      const texto = normalizarBusqueda(`${f.unidad || ''} ${f.equipo_id || ''} ${f.direccion || ''} ${f.area_operativa || ''} ${(f.grupos_operativos || []).join(' ')} ${geocercaHunter(f) || ''}`);
-      const coincide = texto.includes(consulta) || (placa.length >= 3 && [f.unidad, f.equipo_id].some((v) => normalizarBusqueda(v).replace(/[^a-z0-9]/g, '').includes(placa)));
-      return coincide && (filtroEstado === 'todos' || estado(f, ahora) === filtroEstado);
-    });
-  }, [ordenadas, ahora, busqueda, filtroEstado, mostrar, opcionFiltro, filtroGeocerca, filtroArea]);
+
   // Conserva el filtro visible si un refresco deja su geocerca o grupo vacío.
   const opcionesGrupo = mostrar === 'grupos' && opcionFiltro && !opciones.grupos.includes(opcionFiltro)
     ? [...opciones.grupos, opcionFiltro] : opciones.grupos;
   const opcionesGeocerca = filtroGeocerca && !opciones.geocercas.includes(filtroGeocerca)
     ? [...opciones.geocercas, filtroGeocerca] : opciones.geocercas;
-  const opcionesArea = filtroArea && !opciones.areas.includes(filtroArea)
-    ? [...opciones.areas, filtroArea] : opciones.areas;
   const opcionesUnidad = mostrar === 'unidades' && opcionFiltro && !opciones.unidades.some(({ valor }) => valor === opcionFiltro)
     ? [...opciones.unidades, { valor: opcionFiltro, etiqueta: opcionFiltro }] : opciones.unidades;
-  const grupoSeleccionado = mostrar === 'grupos' ? opcionFiltro : '';
-  const grupos = useMemo(
-    () => agruparUnidadesHunter(visibles, agrupar, grupoSeleccionado),
-    [visibles, agrupar, grupoSeleccionado],
+
+  const desdeMs = Date.parse(consulta.desde || '');
+  const hastaMs = Date.parse(consulta.hasta || '');
+
+  // Filas visibles con los filtros aplicados. En modo Histórico se marca con
+  // `fueraDeRango` a la unidad cuya última posición no cae en el rango.
+  const filasVistas = useMemo(
+    () => filtrarUnidadesHunter(ordenadas, { mostrar, opcionFiltro, filtroGeocerca })
+      .map((f) => (tiempoReal || dentroDeRango(f.fecha, desdeMs, hastaMs) ? f : { ...f, fueraDeRango: true })),
+    [ordenadas, mostrar, opcionFiltro, filtroGeocerca, tiempoReal, desdeMs, hastaMs],
   );
-  const tonos = { 'En movimiento': 'bg-emerald-50 text-emerald-700 border-emerald-200', 'Encendido / movimiento lento': 'bg-amber-50 text-amber-700 border-amber-200', 'Encendido / detenido': 'bg-orange-50 text-orange-700 border-orange-200', Apagado: 'bg-slate-100 text-slate-600 border-slate-200', 'Sin reporte reciente': 'bg-rose-50 text-rose-700 border-rose-200', Desconocido: 'bg-slate-50 text-slate-500 border-slate-200' };
+
+  // Tabla limitada a 15 filas; Excel, pie y compartición usan la lista completa.
+  const { filasVistas: filasTabla, expandido, alternar, total } = useLimiteFilas(filasVistas);
+
+  // Estado contra "ahora" en tiempo real, o contra el cierre del rango (acotado
+  // a la hora actual) en histórico: mismo criterio que Zonar usa con periodo.hasta.
+  const refEstado = tiempoReal ? ahora : Math.min(Number.isFinite(hastaMs) ? hastaMs : Infinity, ahora);
+  const clasificar = (f) => (f.fueraDeRango ? FUERA : estadoHunter(f, refEstado));
+  const conteos = useMemo(() => {
+    const c = {};
+    for (const f of filasVistas) c[clasificar(f)] = (c[clasificar(f)] || 0) + 1;
+    return c;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filasVistas, refEstado]);
+
+  const filtroTexto = [
+    mostrar === 'unidades' && opcionFiltro ? `máquina ${opcionFiltro}` : '',
+    mostrar === 'grupos' && opcionFiltro ? `grupo ${opcionFiltro}` : '',
+    filtroGeocerca ? `geocerca ${filtroGeocerca}` : '',
+  ].filter(Boolean).join(' · ');
+
+  const estado = estadoCarga === 'listo' ? 'ok' : estadoCarga;
+  const rangoTexto = tiempoReal ? 'tiempo real' : (consulta.texto || 'el rango elegido');
+  const textoActualizacion = tiempoReal
+    ? 'se recarga sola cada minuto'
+    : `última posición dentro de ${consulta.texto || 'el rango elegido'}`;
+
+  const mensajePendiente = rango === 'todo' && !periodo?.desde
+    ? 'Esta empresa todavía no tiene posiciones Hunter guardadas, así que no hay estados que mostrar.'
+    : 'Esperando el último dato Hunter para precargar el selector de rango…';
+
+  const reportando = filasVistas.length - (conteos['Sin reporte reciente'] || 0);
+  const enRango = filasVistas.length - (conteos[FUERA] || 0);
+  const fueraDeRango = conteos[FUERA] || 0;
+  const sinReporteReciente = conteos['Sin reporte reciente'] || 0;
+
+  const puedeExportar = estado === 'ok' && filasVistas.length > 0;
+
   async function descargar() {
     setErrorDescarga('');
-    try { await exportarStatusHunterExcel(visibles, { fecha, clasificar: (f) => estado(f, ahora) }); }
-    catch (e) { setErrorDescarga(e?.message || 'No se pudo generar el Excel.'); }
+    try {
+      await exportarStatusHunterExcel(filasVistas, {
+        fecha: formatearFechaLarga,
+        clasificar,
+        dentro: (f) => !f.fueraDeRango,
+        nota: tiempoReal ? '' : `Modo histórico (${consulta.texto || 'rango elegido'}): Hunter solo conserva la última posición de cada unidad, por lo que las filas sin posición dentro del rango aparecen como «${FUERA}» y sus columnas de posición quedan vacías.`,
+      });
+    } catch (e) { setErrorDescarga(e?.message || 'No se pudo generar el Excel.'); }
   }
+
   async function compartir() {
     setAvisoCompartir('');
-    if (visibles.length > 150) { setAvisoCompartir('Aplica un filtro para compartir hasta 150 unidades por imagen.'); return; }
+    if (filasVistas.length > 150) { setAvisoCompartir('Aplica un filtro para compartir hasta 150 unidades por imagen.'); return; }
     setCompartiendo(true);
     try {
-      const filtros = [opcionFiltro && `${mostrar === 'grupos' ? 'Grupo' : 'Unidad'}: ${opcionFiltro}`, filtroArea && `Área: ${filtroArea}`, filtroGeocerca && `Geocerca: ${filtroGeocerca}`, filtroEstado !== 'todos' && `Estado: ${filtroEstado}`, busqueda && `Búsqueda: ${busqueda}`].filter(Boolean).join(' · ');
-      const reporte = prepararStatusCompartido(visibles, { fecha, clasificar: (f) => estado(f, ahora), geocerca: geocercaHunter, filtros, generado: new Date().toISOString() });
+      const filtros = [
+        opcionFiltro && `${mostrar === 'grupos' ? 'Grupo' : 'Unidad'}: ${opcionFiltro}`,
+        filtroGeocerca && `Geocerca: ${filtroGeocerca}`,
+        !tiempoReal && `Rango: ${consulta.texto || 'histórico'}`,
+      ].filter(Boolean).join(' · ') || 'Todos';
+      const reporte = prepararStatusCompartido(filasVistas, {
+        fecha: formatearFechaHora,
+        clasificar,
+        geocerca: geocercaHunter,
+        dentro: (f) => !f.fueraDeRango,
+        filtros,
+        generado: new Date().toISOString(),
+      });
       const blob = await imagenStatusHunter(reporte);
       const archivo = new File([blob], 'agrilux-status-hunter.png', { type: 'image/png' });
       if (navigator.share && navigator.canShare?.({ files: [archivo] })) {
         await navigator.share({ title: 'Status de maquinaria · Hunter 360', files: [archivo] });
       } else {
-        const url = URL.createObjectURL(blob); const a = document.createElement('a');
-        a.href = url; a.download = archivo.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = archivo.name; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
         setAvisoCompartir('Imagen descargada. Ábrela desde Descargas para compartirla.');
       }
     } catch (e) { if (e?.name !== 'AbortError') setAvisoCompartir('No se pudo compartir la imagen. Intenta de nuevo o usa Descargar Excel.'); }
     finally { setCompartiendo(false); }
   }
-  return <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-    <div className="border-b border-slate-100 p-4 sm:p-5 space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex min-w-0 items-start gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><MapPinned size={19} /></span><div><div className="flex flex-wrap items-center gap-2"><h2 className="text-base font-bold text-slate-900">Status de maquinaria</h2><span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700">Hunter 360</span></div><p className="mt-0.5 text-xs text-slate-500">Última posición informada por Hunter · consulta de pantalla cada minuto</p></div></div><div className="flex gap-2"><button type="button" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50" onClick={() => setIntento((n) => n + 1)}><RefreshCw size={14} /> Actualizar</button><button type="button" disabled={estadoCarga !== 'listo' || !visibles.length} onClick={descargar} className="inline-flex items-center gap-2 rounded-lg bg-emerald-800 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-40"><FileSpreadsheet size={14} /> Descargar Excel</button></div></div>
-      {errorDescarga && <p role="alert" className="text-xs text-red-700">{errorDescarga}</p>}
-      <button type="button" disabled={estadoCarga !== 'listo' || !visibles.length || compartiendo} onClick={compartir} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"><Share2 size={14} />{compartiendo ? 'Preparando imagen…' : 'Compartir reporte'}</button>
-      {avisoCompartir && <p role="status" className="text-xs text-slate-600">{avisoCompartir}</p>}
-      {estadoCarga === 'listo' && filas.length > 0 && <div className="flex flex-wrap gap-2" aria-label="Filtrar por estado"><button type="button" aria-pressed={filtroEstado === 'todos'} onClick={() => setFiltroEstado('todos')} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${filtroEstado === 'todos' ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-200 text-slate-600'}`}>Todas <span className="ml-1 tabular-nums">{filas.length}</span></button>{categorias.map((c) => <button type="button" key={c} aria-pressed={filtroEstado === c} onClick={() => setFiltroEstado(c)} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${filtroEstado === c ? 'ring-2 ring-emerald-500 ring-offset-1' : ''} ${tonos[c]}`}>{c} <span className="ml-1 tabular-nums">{conteos[c]}</span></button>)}</div>}
-      <div className="flex flex-wrap items-end gap-3">
-        <ControlesFiltroUnidadGrupo
-          mostrar={mostrar}
-          setMostrar={(modo) => {
-            if (modo === mostrar) return;
-            setMostrar(modo);
-            setOpcionFiltro('');
-            setAgrupar((actual) => actual === 'geocerca' ? actual : modo === 'grupos' ? 'grupo' : 'ninguno');
-          }}
-          opcionFiltro={opcionFiltro}
-          setOpcionFiltro={setOpcionFiltro}
-          opcionesGrupos={opcionesGrupo}
-          opcionesUnidades={opcionesUnidad}
-        />
-        <label className="min-w-0">
-          <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Área</span>
-          <select value={filtroArea} onChange={(e) => setFiltroArea(e.target.value)} className="min-w-[185px] max-w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
-            <option value="">Todas las áreas</option>
-            {opcionesArea.map((area) => <option key={area} value={area}>{area}</option>)}
-          </select>
-        </label>
-        <label className="min-w-0">
-          <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Geocerca</span>
-          <select
-            value={filtroGeocerca}
-            onChange={(e) => setFiltroGeocerca(e.target.value)}
-            className="min-w-[185px] max-w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-          >
-            <option value="">Todas las geocercas</option>
-            {opcionesGeocerca.map((nombre) => <option key={nombre} value={nombre}>{nombre}</option>)}
-          </select>
-        </label>
-        <label className="relative block w-full max-w-xs sm:w-64">
-          <Search size={14} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <span className="sr-only">Buscar unidad, placa, área o geocerca</span>
-          <input
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar unidad, placa o área"
-            className="w-full rounded-lg border border-slate-200 py-1.5 pl-9 pr-3 text-xs outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-          />
-        </label>
-        {(opcionFiltro || filtroGeocerca || filtroArea || busqueda || filtroEstado !== 'todos') && (
-          <button type="button" onClick={() => { setOpcionFiltro(''); setFiltroGeocerca(''); setFiltroArea(''); setBusqueda(''); setFiltroEstado('todos'); }} className="rounded-lg px-2 py-1.5 text-[10px] font-semibold text-slate-500 hover:bg-slate-50 hover:text-slate-700">
-            Quitar filtros
-          </button>
-        )}
-        <p className="pb-1.5 text-xs text-slate-500 sm:ml-auto">{visibles.length} de {filas.length} unidades · Hora Perú</p>
-      </div>
-      <p className="text-[11px] text-slate-500">Clasificación orientativa de la última posición: detenido = 0 km/h; movimiento lento = más de 0 hasta 5 km/h; movimiento = más de 5 km/h. Estar detenido o lento no determina si la máquina está trabajando. Sin reporte reciente: posición mayor a 30 min o fecha no válida. No equivale al historial de Hunter.</p>
-      {!geocercasDisponibles && <p role="status" className="text-xs text-amber-700">Para mostrar geocercas, ejecuta scripts/agrotrack-hunter-geocercas.sql en Supabase.</p>}
-      {!departamentosDisponibles && <p role="status" className="text-xs text-amber-700">Para mostrar departamentos, ejecuta scripts/agrotrack-departamentos-peru.sql en Supabase.</p>}
-      {!gruposDisponibles && <p role="status" className="text-xs text-amber-700">Para usar grupos Hunter, ejecuta scripts/agrotrack-hunter-grupos.sql en Supabase.</p>}
-      {!areasDisponibles && <p role="status" className="text-xs text-amber-700">Para mostrar áreas Hunter, ejecuta scripts/agrotrack-hunter-grupos.sql en Supabase.</p>}
-      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
-        <label className="inline-flex items-center gap-2">
-          Agrupar por
-          <select className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-slate-700" value={agrupar} onChange={(e) => setAgrupar(e.target.value)}>
-            <option value="ninguno">Sin agrupar</option>
-            <option value="grupo">Grupo operativo</option>
-            <option value="geocerca">Geocerca</option>
-          </select>
-        </label>
-        <span>Las unidades sin grupo operativo aparecen como «Sin grupo asignado». Si no hay geocerca operativa, se muestra el departamento.</span>
+
+  return (
+    <div className="min-w-0">
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm min-w-0">
+        <div className="p-4 sm:p-5 border-b border-slate-50 space-y-3">
+          <div className="flex items-center gap-2">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <MapPinned size={17} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold text-slate-900">Status de maquinaria</h2>
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700">Hunter 360</span>
+              </div>
+              <p className="text-xs text-slate-500">
+                Última posición informada por Hunter · una fila por equipo · la pantalla se recarga sola cada minuto.
+              </p>
+              {generadoEn ? (
+                <p className="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                    title="Reloj de Perú. No indica la antigüedad del dato: para eso mira «leído hace…»"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
+                    Hora Perú <RelojEnVivo />
+                  </span>
+                  <span>
+                    Generado: {generadoEn.toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' })}
+                    {' · '}{textoActualizacion}
+                  </span>
+                </p>
+              ) : null}
+            </div>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap"
+                title="Última sincronización de las unidades Hunter en Agrilux (agrotrack_hunter_estado_vivo)"
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${latido.viejo ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'}`} aria-hidden="true" />
+                En línea · {latido.texto}
+              </span>
+              <button
+                type="button"
+                onClick={() => setIntento((n) => n + 1)}
+                disabled={estado === 'cargando'}
+                title="Volver a leer las posiciones Hunter ahora (también se recarga sola cada minuto)"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:border-forest hover:text-forest disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >
+                <RotateCw size={13} className={estado === 'cargando' ? 'animate-spin' : ''} />
+                {estado === 'cargando' ? 'Actualizando…' : 'Actualizar'}
+              </button>
+              <button
+                type="button"
+                onClick={descargar}
+                disabled={!puedeExportar}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-forest bg-forest px-2.5 py-1.5 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >
+                <FileSpreadsheet size={13} /> Excel
+              </button>
+              <button
+                type="button"
+                onClick={compartir}
+                disabled={!puedeExportar || compartiendo}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-40 transition-colors"
+              >
+                <Share2 size={13} /> {compartiendo ? 'Preparando…' : 'Compartir'}
+              </button>
+            </div>
+          </div>
+          {errorDescarga ? <p role="alert" className="text-[10px] text-red-600">{errorDescarga}</p> : null}
+          {avisoCompartir ? <p role="status" className="text-[10px] text-slate-500">{avisoCompartir}</p> : null}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg bg-slate-50 p-0.5">
+              <button
+                type="button"
+                onClick={() => setTiempoReal(true)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-semibold transition-colors ${tiempoReal ? 'bg-forest text-white' : 'text-slate-500 hover:text-forest'}`}
+                title="Última posición de cada unidad, tal como la informa Hunter"
+              >
+                <Radio size={13} className={tiempoReal ? 'animate-pulse' : ''} /> Tiempo real (Hunter)
+              </button>
+              <button
+                type="button"
+                onClick={() => setTiempoReal(false)}
+                className={`px-2.5 py-1.5 rounded-md text-[11px] font-semibold transition-colors ${!tiempoReal ? 'bg-forest text-white' : 'text-slate-500 hover:text-forest'}`}
+                title="Unidades cuya última posición cae dentro del rango elegido"
+              >
+                Histórico por rango
+              </button>
+            </div>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${latido.viejo ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${latido.viejo ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'}`} aria-hidden="true" />
+              {latido.texto}
+            </span>
+          </div>
+
+          {!tiempoReal ? (
+            <ControlesRango
+              rango={rango} setRango={setRango}
+              dia={dia} setDia={setDia}
+              mes={mes} setMes={setMes}
+              desdeHora={desdeHora} setDesdeHora={setDesdeHora}
+              hastaHora={hastaHora} setHastaHora={setHastaHora}
+            />
+          ) : null}
+
+          {estado === 'ok' || filasVistas.length > 0 ? (
+            <div className="flex flex-wrap items-end gap-3">
+              <ControlesFiltroUnidadGrupo
+                mostrar={mostrar}
+                setMostrar={(modo) => { if (modo === mostrar) return; setMostrar(modo); setOpcionFiltro(''); }}
+                opcionFiltro={opcionFiltro}
+                setOpcionFiltro={setOpcionFiltro}
+                opcionesGrupos={opcionesGrupo}
+                opcionesUnidades={opcionesUnidad}
+              />
+              <label className="min-w-0">
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">Geocerca</span>
+                <select
+                  value={filtroGeocerca}
+                  onChange={(e) => setFiltroGeocerca(e.target.value)}
+                  className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                >
+                  <option value="">Todas las geocercas</option>
+                  {opcionesGeocerca.map((g) => <option key={g} value={g}>{g}</option>)}
+                </select>
+              </label>
+              {opcionFiltro || filtroGeocerca ? (
+                <button
+                  type="button"
+                  onClick={() => { setOpcionFiltro(''); setFiltroGeocerca(''); }}
+                  className="px-2 py-1.5 rounded-lg text-[10px] font-semibold text-slate-400 hover:text-slate-600 hover:bg-slate-50"
+                  title="Quitar filtros de unidad/grupo y geocerca"
+                >
+                  Quitar filtros
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          <p className="text-[11px] text-slate-500">
+            Clasificación orientativa de la última posición: detenido = 0 km/h; movimiento lento = más de 0 hasta 5 km/h; movimiento = más de 5 km/h.
+            Estar detenido o lento no determina si la máquina está trabajando. «Sin reporte reciente»: posición mayor a 30 min o fecha no válida.
+            No equivale al historial de Hunter.
+          </p>
+          {!tiempoReal ? (
+            <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+              Histórico: Hunter solo conserva la <b>última posición</b> de cada unidad (no guarda historial), así que aquí aparecen las unidades cuya
+              última posición cae dentro del rango elegido; las demás quedan como «{FUERA}» sin posición, velocidad ni dirección. El estado se calcula
+              contra el cierre del rango (o la hora actual si el rango termina en el futuro). Si una unidad reportó dentro del rango y volvió a reportar
+              después, aparecerá fuera: contrasta con la tabla diaria antes de concluir nada.
+            </p>
+          ) : null}
+          {!geocercasDisponibles && <p role="status" className="text-[11px] text-amber-700">Para mostrar geocercas, ejecuta scripts/agrotrack-hunter-geocercas.sql en Supabase.</p>}
+          {!departamentosDisponibles && <p role="status" className="text-[11px] text-amber-700">Para mostrar departamentos, ejecuta scripts/agrotrack-departamentos-peru.sql en Supabase.</p>}
+          {!gruposDisponibles && <p role="status" className="text-[11px] text-amber-700">Para usar grupos Hunter, ejecuta scripts/agrotrack-hunter-grupos.sql en Supabase.</p>}
+          {!areasDisponibles && <p role="status" className="text-[11px] text-amber-700">Para mostrar áreas Hunter, ejecuta scripts/agrotrack-hunter-grupos.sql en Supabase.</p>}
+        </div>
+
+        <CuerpoEstado
+          pendienteDeFecha={!tiempoReal && pendienteDeFecha}
+          mensajePendiente={mensajePendiente}
+          estado={estado}
+          error={error}
+          onReintentar={() => setIntento((n) => n + 1)}
+          mensajeVacio={`No hay posiciones Hunter en ${rangoTexto}.`}
+          childrenCuandoVacio={filasVistas.length > 0}
+        >
+          {estado === 'ok' || filasVistas.length > 0 ? (
+            <>
+              <div className="max-h-[65vh] overflow-auto">
+                <table className="w-full text-xs text-slate-700">
+                  <thead className="sticky top-0 z-10 bg-white shadow-sm">
+                    <tr className="border-b border-slate-100 text-[10px] uppercase tracking-wide text-slate-400">
+                      {COLUMNAS.map((col) => (
+                        <th key={col.label} className={`px-3 py-2.5 font-bold ${col.clase}`}>{col.label}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filasVistas.length === 0 ? (
+                      <tr>
+                        <td className="px-3 py-6 text-center text-slate-400" colSpan={COLUMNAS.length}>
+                          Ninguna unidad coincide con los filtros{filtroTexto ? ` (${filtroTexto})` : ''}. Quita el filtro para ver las {filas.length} unidades.
+                        </td>
+                      </tr>
+                    ) : null}
+                    {filasTabla.map((f) => {
+                      const categoria = clasificar(f);
+                      const posicion = !f.fueraDeRango;
+                      return (
+                        <tr key={f.equipo_id} className="border-b border-slate-50 hover:bg-slate-50/60">
+                          <td className="px-3 py-2">
+                            <span className="font-bold text-slate-800">{f.unidad || f.equipo_id}</span>
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap text-slate-600">{f.area_operativa || 'Sin área asignada'}</td>
+                          <td className="px-3 py-2">
+                            {posicion ? <span className="font-semibold text-slate-800">{geocercaHunter(f)}</span> : <span className="text-slate-400">—</span>}
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap text-slate-600">{posicion ? formatearFechaHora(f.fecha) : '—'}</td>
+                          <td className="px-3 py-2"><ChipEstado etiqueta={categoria} /></td>
+                          <td className="px-3 py-2 text-right whitespace-nowrap">
+                            {!posicion || f.velocidad_kmh == null ? '—' : `${numero(f.velocidad_kmh, 1)} km/h`}
+                          </td>
+                          <td className="px-3 py-2 text-slate-500 max-w-[260px]">
+                            <span className="block truncate" title={posicion ? (f.direccion || '') : ''}>{posicion ? (f.direccion || '—') : '—'}</span>
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap text-slate-500">{formatearFechaHora(f.actualizado_en)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-slate-50 text-slate-700 font-bold">
+                      <td className="px-3 py-2.5" colSpan={2}>
+                        {tiempoReal ? (
+                          <>
+                            {reportando} unidad{reportando === 1 ? '' : 'es'} reportando
+                            {sinReporteReciente ? ` · ${sinReporteReciente} sin reporte reciente` : ''}
+                          </>
+                        ) : (
+                          <>
+                            {enRango} unidad{enRango === 1 ? '' : 'es'} reportaron en el rango
+                            {fueraDeRango ? ` · ${fueraDeRango} sin reporte en el rango` : ''}
+                          </>
+                        )}
+                        {filasVistas.length !== filas.length ? ` de ${filas.length}` : ''}
+                      </td>
+                      <td className="px-3 py-2.5" colSpan={3}>
+                        <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-normal text-slate-500">
+                          {CATEGORIAS.map((c) => (
+                            <span key={c}>{CUENTAS[c]}: <b className="font-bold text-slate-700">{conteos[c] || 0}</b></span>
+                          ))}
+                          {!tiempoReal ? (
+                            <span>{CUENTAS[FUERA]}: <b className="font-bold text-slate-700">{fueraDeRango}</b></span>
+                          ) : null}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-right" colSpan={3}>
+                        <span className="inline-flex items-center gap-1 text-[10px] font-normal text-slate-400">
+                          <Gauge size={11} /> Clasificación orientativa de la última posición
+                        </span>
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+
+              <BotonVerMas expandido={expandido} onAlternar={alternar} total={total} />
+            </>
+          ) : null}
+        </CuerpoEstado>
       </div>
     </div>
-    {estadoCarga === 'cargando' && <p role="status" className="p-5 text-sm text-slate-500">Cargando unidades Hunter…</p>}
-    {estadoCarga === 'error' && <p role="alert" className="p-5 text-sm text-red-700">{error}</p>}
-    {estadoCarga === 'listo' && !filas.length && <p className="p-5 text-sm text-slate-500">No hay posiciones Hunter guardadas para esta empresa.</p>}
-    {estadoCarga === 'listo' && filas.length > 0 && !visibles.length && <p className="p-5 text-sm text-slate-500">Ninguna unidad coincide con los filtros.</p>}
-    {estadoCarga === 'listo' && visibles.length > 0 && (
-      <div className="max-h-[65vh] overflow-auto">
-        <div className="space-y-3 p-3 lg:hidden">
-          {grupos.map(([grupo, unidades]) => <section key={grupo} className="space-y-2">
-            {agrupar !== 'ninguno' && <h3 className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900">{grupo} · {unidades.length} unidades</h3>}
-            <div className="grid gap-2 sm:grid-cols-2">{unidades.map((f) => { const categoria = estado(f, ahora); return <article key={f.equipo_id} className="min-w-0 rounded-lg border border-slate-200 p-3 text-xs text-slate-700">
-              <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-slate-900">{f.unidad || f.equipo_id}</strong><span className={`rounded-full border px-2 py-1 text-[10px] font-semibold ${tonos[categoria]}`}>{categoria}</span></div>
-              <p className="mt-1">Área: {f.area_operativa || 'Sin área asignada'}</p><p>Geocerca: {geocercaHunter(f)}</p><p>Última posición: {fecha(f.fecha)} (Perú)</p><p>Estado: {categoria}</p><p>Velocidad: {f.velocidad_kmh == null ? '—' : `${f.velocidad_kmh} km/h`}</p><p className="break-words">Dirección: {f.direccion || '—'}</p><p>Sincronización: {fecha(f.actualizado_en)}</p>
-            </article>; })}</div>
-          </section>)}
-        </div>
-        <table className="hidden w-full text-left text-xs text-slate-600 lg:table">
-          <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase tracking-wide text-slate-400 shadow-sm">
-            <tr>
-              {COLUMNAS.map((titulo) => <th key={titulo} scope="col" className="whitespace-nowrap px-3 py-2.5 font-bold">{titulo}</th>)}
-            </tr>
-          </thead>
-          {grupos.map(([grupo, unidades]) => (
-            <tbody key={grupo}>
-              {agrupar !== 'ninguno' && (
-                <tr className={agrupar === 'geocerca' ? 'bg-slate-100' : 'bg-emerald-50/70'}>
-                  <th scope="rowgroup" colSpan={COLUMNAS.length} className={`px-3 py-2 text-left font-semibold ${agrupar === 'geocerca' ? 'text-slate-700' : 'text-forest'}`}>
-                    {grupo} · {unidades.length} {unidades.length === 1 ? 'unidad' : 'unidades'}
-                  </th>
-                </tr>
-              )}
-              {unidades.map((f) => {
-                const categoria = estado(f, ahora);
-                return (
-                  <tr className="border-t border-slate-100 hover:bg-slate-50/70" key={f.equipo_id}>
-                    <td className="whitespace-nowrap px-3 py-1.5 font-bold text-slate-800">{f.unidad || f.equipo_id}</td>
-                    <td className="whitespace-nowrap px-3 py-1.5">{f.area_operativa || 'Sin área asignada'}</td>
-                    <td className="whitespace-nowrap px-3 py-1.5">{geocercaHunter(f)}</td>
-                    <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">{fecha(f.fecha)}</td>
-                    <td className="whitespace-nowrap px-3 py-1.5">
-                      <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${tonos[categoria]}`}>
-                        <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />{categoria}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">{f.velocidad_kmh == null ? '—' : `${f.velocidad_kmh} km/h`}</td>
-                    <td className="min-w-[180px] max-w-xs truncate px-3 py-1.5" title={f.direccion || ''}>{f.direccion || '—'}</td>
-                    <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">{fecha(f.actualizado_en)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          ))}
-        </table>
-      </div>
-    )}
-  </section>;
+  );
 }

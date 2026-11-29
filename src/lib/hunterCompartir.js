@@ -1,8 +1,22 @@
 // La imagen usa los datos ya visibles; no consulta ni inventa posiciones.
-export function prepararStatusCompartido(filas, { fecha, clasificar, geocerca, filtros, generado }) {
+// `dentro`: en modo Histórico, lo que está fuera del rango no se muestra como
+// posición/geocerca (misma regla que la tabla y el Excel).
+export function prepararStatusCompartido(filas, { fecha, clasificar, geocerca, filtros, generado, dentro = () => true }) {
   return {
     generado: fecha(generado), filtros: filtros || 'Todos',
-    filas: filas.map((f) => ({ unidad: String(f.unidad || f.equipo_id || '—'), area: String(f.area_operativa || 'Sin área'), geocerca: String(geocerca(f) || '—'), posicion: fecha(f.fecha), estado: clasificar(f), velocidad: f.velocidad_kmh == null ? '—' : `${f.velocidad_kmh} km/h`, direccion: String(f.direccion || '—'), sincronizacion: fecha(f.actualizado_en) })),
+    filas: filas.map((f) => {
+      const posicion = dentro(f);
+      return {
+        unidad: String(f.unidad || f.equipo_id || '—'),
+        area: String(f.area_operativa || 'Sin área'),
+        geocerca: posicion ? String(geocerca(f) || '—') : '—',
+        posicion: posicion ? fecha(f.fecha) : '—',
+        estado: clasificar(f),
+        velocidad: !posicion || f.velocidad_kmh == null ? '—' : `${f.velocidad_kmh} km/h`,
+        direccion: posicion ? String(f.direccion || '—') : '—',
+        sincronizacion: fecha(f.actualizado_en),
+      };
+    }),
   };
 }
 
