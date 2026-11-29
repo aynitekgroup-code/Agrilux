@@ -413,10 +413,10 @@ export function exportarEstadoUnidadesExcel(filas, { rangoTexto = '', periodo = 
       'Geocerca': f.geocerca || (f.geocerca_ultima ? `Últ.: ${f.geocerca_ultima}` : 'Fuera de geocercas'),
       'Última posición': f.ultima_fecha ? formatearFechaLarga(f.ultima_fecha) : '—',
       'Estado': f.sin_telemetria ? 'Sin telemetría' : STATUS_META[estado]?.label || estado,
+      'Últ. evento': f.ultimo_evento || '—',
       'Vel. (km/h)': f.ultima_velocidad == null ? '' : Number(f.ultima_velocidad),
       'Dirección': f.direccion || '—',
       'Sincronización': 'No disponible',
-      'Últ. evento': f.ultimo_evento || '—',
       'Odómetro actual': '—',
       'División': f.geocerca_division || '—',
       // Fallback pedido por el Ing. Carlos Perez: si la última posición está
@@ -429,7 +429,7 @@ export function exportarEstadoUnidadesExcel(filas, { rangoTexto = '', periodo = 
   const ws = XLSX.utils.json_to_sheet(datos);
   ws['!cols'] = [
     { wch: 12 }, { wch: 30 }, { wch: 26 }, { wch: 22 }, { wch: 15 },
-    { wch: 11 }, { wch: 45 }, { wch: 22 }, { wch: 22 }, { wch: 17 }, { wch: 18 },
+    { wch: 14 }, { wch: 11 }, { wch: 45 }, { wch: 22 }, { wch: 17 }, { wch: 18 },
     { wch: 28 }, { wch: 22 },
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'Estado unidades');

@@ -240,18 +240,18 @@ export function exportarSinReportarExcel(filas, { ventanaHoras = 24, generado = 
   const datos = (filas || []).map((f) => ({
     'Placa': f.placa || '—',
     'Área': codigoArea(f.unidad || f.descripcion, f.placa) || '—',
+    'Geocerca asignada': geocercaAsignada(f),
     'Últ. dirección': f.direccion || '—',
     'Últ. evento': f.ultimo_evento || '—',
     'Últ. fecha GPRS': f.ultima_fecha ? formatearFechaLarga(f.ultima_fecha) : 'sin reporte',
-    'Geocerca asignada': geocercaAsignada(f),
     'Tiempo transcurrido': f.transcurrido || '—',
     'Estado': f.sinReportar ? 'Sin reportar' : 'Reportando',
   }));
 
   const ws = XLSX.utils.json_to_sheet(datos);
   ws['!cols'] = [
-    { wch: 30 }, { wch: 12 }, { wch: 45 }, { wch: 24 },
-    { wch: 22 }, { wch: 26 }, { wch: 20 }, { wch: 14 },
+    { wch: 30 }, { wch: 12 }, { wch: 26 }, { wch: 45 },
+    { wch: 24 }, { wch: 22 }, { wch: 20 }, { wch: 14 },
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'Sin reportar');
 
@@ -288,15 +288,18 @@ export function exportarSinReportarHunterExcel(filas, { ventanaHoras = 24, gener
 
   const datos = (filas || []).map((f) => ({
     'Unidad': f.unidad || '—',
+    'Área': f.area_operativa || '—',
+    'Geocerca': f.geocerca || '—',
     'Identificador': f.equipo_id || '—',
     'Última posición': f.fecha ? formatearFechaLarga(f.fecha) : 'sin reporte',
     'Última dirección': f.direccion || '—',
+    'Últ. evento': 'No disponible',
     'Tiempo transcurrido': f.transcurrido || '—',
     'Estado': f.sinReportar ? 'Sin reportar' : 'Reportando',
   }));
 
   const ws = XLSX.utils.json_to_sheet(datos);
-  ws['!cols'] = [{ wch: 30 }, { wch: 22 }, { wch: 24 }, { wch: 45 }, { wch: 20 }, { wch: 14 }];
+  ws['!cols'] = [{ wch: 30 }, { wch: 20 }, { wch: 25 }, { wch: 22 }, { wch: 24 }, { wch: 45 }, { wch: 18 }, { wch: 20 }, { wch: 14 }];
   XLSX.utils.book_append_sheet(wb, ws, 'Sin reportar');
 
   const sinReportar = (filas || []).filter((f) => f.sinReportar).length;
@@ -306,7 +309,7 @@ export function exportarSinReportarHunterExcel(filas, { ventanaHoras = 24, gener
     { Concepto: 'Criterio', Detalle: `Sin reportar = última posición de Hunter anterior a (ahora − ${ventanaHoras} h); dentro de la ventana = reportando` },
     { Concepto: 'Orden', Detalle: 'Mayor antigüedad primero (las que llevan más tiempo sin reportar arriba)' },
     { Concepto: 'Total', Detalle: `${(filas || []).length} unidad(es); ${sinReportar} sin reportar` },
-    { Concepto: 'Fuente', Detalle: 'public.agrotrack_hunter_estado_vivo (última posición conocida de cada equipo; una fila por equipo)' },
+    { Concepto: 'Fuente', Detalle: 'public.agrotrack_hunter_estado_vivo + agrotrack_hunter_areas + agrotrack_hunter_estado_geocercas (última posición conocida de cada equipo; una fila por equipo)' },
     { Concepto: 'Advertencia', Detalle: 'Sin reportar no prueba apagado, avería ni falta de trabajo: contrasta con el parte diario' },
     { Concepto: 'Horario', Detalle: 'Hora de Perú (UTC-5)' },
     { Concepto: 'Generado', Detalle: (generado ? new Date(generado) : new Date()).toLocaleString('es-PE') },

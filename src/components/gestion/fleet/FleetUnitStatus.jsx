@@ -25,10 +25,10 @@ const COLUMNAS = [
   { label: 'Geocerca', clase: 'text-left' },
   { label: 'Última posición', clase: 'text-left' },
   { label: 'Estado', clase: 'text-left' },
+  { label: 'Últ. evento', clase: 'text-left' },
   { label: 'Velocidad', clase: 'text-right' },
   { label: 'Dirección', clase: 'text-left' },
   { label: 'Sincronización', clase: 'text-left' },
-  { label: 'Últ. evento', clase: 'text-left' },
   { label: 'Odómetro', clase: 'text-right' },
 ];
 
@@ -464,6 +464,7 @@ export default function FleetUnitStatus({ empresaId, periodo = null, fuente = 'r
                       <td className="px-3 py-2">
                         <EstadoMaquinaria fila={fila} ahoraRef={ahoraRef} periodo={periodo} tiempoReal={tiempoReal} />
                       </td>
+                      <td className="px-3 py-2 text-slate-600">{fila.ultimo_evento || '—'}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap">
                         {fila.ultima_velocidad == null ? '—' : `${numero(fila.ultima_velocidad, 0)} km/h`}
                       </td>
@@ -473,7 +474,6 @@ export default function FleetUnitStatus({ empresaId, periodo = null, fuente = 'r
                         </span>
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-slate-500">No disponible</td>
-                      <td className="px-3 py-2 text-slate-600">{fila.ultimo_evento || '—'}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap text-slate-600">
                         {fila.odometro == null ? '—' : `${numero(fila.odometro, 0)} km`}
                       </td>

@@ -17,7 +17,7 @@ import { formatearFechaHora } from '../../../lib/agrotrackFlota';
  */
 const VENTANAS_RAPIDO = [4, 8, 16, 24, 48];
 
-const COLUMNAS = ['Unidad', 'Identificador', 'Última posición', 'Última dirección', 'Tiempo transcurrido'];
+const COLUMNAS = ['Unidad', 'Área', 'Geocerca', 'Identificador', 'Última posición', 'Última dirección', 'Últ. evento', 'Tiempo transcurrido'];
 
 export default function HunterSinReportar({ empresaId }) {
   const [ventana, setVentana] = useState(24);
@@ -38,15 +38,37 @@ export default function HunterSinReportar({ empresaId }) {
     const instante = new Date();
     (async () => {
       try {
-        const { data, error: e } = await supabase.from('agrotrack_hunter_estado_vivo')
+        // 1) Datos base: última posición de cada equipo
+        const { data: baseData, error: e } = await supabase.from('agrotrack_hunter_estado_vivo')
           .select('equipo_id,unidad,fecha,direccion,velocidad_kmh,ignicion,actualizado_en')
           .eq('empresa_id', empresaId).order('unidad').limit(1000);
         if (e) throw e;
+
+        // 2) Áreas operativas
+        const { data: areasData, error: areasErr } = await supabase.from('agrotrack_hunter_areas')
+          .select('equipo_id,area')
+          .eq('empresa_id', empresaId).limit(1000);
+        if (areasErr && areasErr.code !== '42P01' && areasErr.code !== 'PGRST205') throw areasErr;
+        const areaPorEquipo = new Map((areasData || []).map((a) => [a.equipo_id, a.area]));
+
+        // 3) Geocercas (RPC con PostGIS)
+        const { data: geoData, error: geoErr } = await supabase.rpc('agrotrack_hunter_estado_geocercas', {
+          p_empresa_id: empresaId, p_offset: 0, p_limite: 1000
+        });
+        if (geoErr && geoErr.code !== 'PGRST202') throw geoErr;
+        const geocercaPorEquipo = new Map((geoData || []).map((g) => [g.equipo_id, g.geocerca]));
+
         if (!activo) return;
+        const filasConExtras = (baseData || []).map((f) => ({
+          ...f,
+          ultima_fecha: f.fecha,
+          area_operativa: areaPorEquipo.get(f.equipo_id) || null,
+          geocerca: geocercaPorEquipo.get(f.equipo_id) || null,
+        }));
         setAhora(instante);
-        setFilas((data || []).map((f) => ({ ...f, ultima_fecha: f.fecha })));
+        setFilas(filasConExtras);
         setGeneradoEn(new Date());
-        setEstado((data || []).length ? 'listo' : 'vacio');
+        setEstado(filasConExtras.length ? 'listo' : 'vacio');
       } catch (err) {
         if (!activo) return;
         setFilas([]);
@@ -124,12 +146,15 @@ export default function HunterSinReportar({ empresaId }) {
         </thead>
         <tbody>{calculadas.map((f) => <tr key={f.equipo_id} className="border-b border-slate-50 hover:bg-slate-50/60">
           <td className="whitespace-nowrap px-3 py-2 font-bold text-slate-800">{f.unidad || f.equipo_id}</td>
+          <td className="whitespace-nowrap px-3 py-2 text-slate-600">{f.area_operativa || '—'}</td>
+          <td className="whitespace-nowrap px-3 py-2 text-slate-600">{f.geocerca || '—'}</td>
           <td className="whitespace-nowrap px-3 py-2 text-slate-600">{f.equipo_id}</td>
           <td className="whitespace-nowrap px-3 py-2 text-slate-600">{f.fecha ? formatearFechaHora(f.fecha) : 'sin reporte'}</td>
           <td className="max-w-[280px] truncate px-3 py-2 text-slate-500" title={f.direccion || ''}>{f.direccion || '—'}</td>
+          <td className="whitespace-nowrap px-3 py-2 text-slate-600">No disponible</td>
           <td className="whitespace-nowrap px-3 py-2 text-right"><span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700" title={`Sin reportar: excede la ventana de ${ventana} h`}><span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true" />{f.transcurrido}</span></td>
         </tr>)}</tbody>
-        <tfoot><tr className="bg-slate-50 font-bold text-slate-700"><td className="px-3 py-2.5" colSpan={3}>{calculadas.length} unidad{calculadas.length === 1 ? '' : 'es'} sin reportar · ventana de {ventana} h</td><td className="px-3 py-2.5" colSpan={2}><span className="text-[10px] font-normal text-slate-500">Sin reportar: <b className="font-bold text-red-600">{conteos.sinReportar}</b> · Reportando: <b className="font-bold text-emerald-700">{conteos.reportando}</b> · Total: {filas.length}</span></td></tr></tfoot>
+        <tfoot><tr className="bg-slate-50 font-bold text-slate-700"><td className="px-3 py-2.5" colSpan={4}>{calculadas.length} unidad{calculadas.length === 1 ? '' : 'es'} sin reportar · ventana de {ventana} h</td><td className="px-3 py-2.5" colSpan={4}><span className="text-[10px] font-normal text-slate-500">Sin reportar: <b className="font-bold text-red-600">{conteos.sinReportar}</b> · Reportando: <b className="font-bold text-emerald-700">{conteos.reportando}</b> · Total: {filas.length}</span></td></tr></tfoot>
       </table>
     </div>}
     {filas.length > 0 && !calculadas.length && <p className="p-5 text-sm text-slate-500">Todas las unidades reportaron dentro de la ventana de {ventana} h.</p>}

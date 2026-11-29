@@ -41,6 +41,7 @@ const COLUMNAS = [
   { label: 'Geocerca', clase: 'text-left' },
   { label: 'Última posición', clase: 'text-left' },
   { label: 'Estado', clase: 'text-left' },
+  { label: 'Últ. evento', clase: 'text-left' },
   { label: 'Velocidad', clase: 'text-right' },
   { label: 'Dirección', clase: 'text-left' },
   { label: 'Sincronización', clase: 'text-left' },
@@ -519,6 +520,7 @@ export default function HunterEstadoVivo({ empresaId }) {
                           </td>
                           <td className="px-3 py-2 whitespace-nowrap text-slate-600">{posicion ? formatearFechaHora(f.fecha) : '—'}</td>
                           <td className="px-3 py-2"><ChipEstado etiqueta={categoria} /></td>
+                          <td className="px-3 py-2 text-slate-500">No disponible</td>
                           <td className="px-3 py-2 text-right whitespace-nowrap">
                             {!posicion || f.velocidad_kmh == null ? '—' : `${numero(f.velocidad_kmh, 1)} km/h`}
                           </td>
@@ -546,7 +548,7 @@ export default function HunterEstadoVivo({ empresaId }) {
                         )}
                         {filasVistas.length !== filas.length ? ` de ${filas.length}` : ''}
                       </td>
-                      <td className="px-3 py-2.5" colSpan={3}>
+                      <td className="px-3 py-2.5" colSpan={4}>
                         <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-normal text-slate-500">
                           {CATEGORIAS.map((c) => (
                             <span key={c}>{CUENTAS[c]}: <b className="font-bold text-slate-700">{conteos[c] || 0}</b></span>

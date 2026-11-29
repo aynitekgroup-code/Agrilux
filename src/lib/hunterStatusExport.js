@@ -18,6 +18,7 @@ export function filasStatusHunterExcel(filas, { fecha, clasificar, dentro = () =
       'Geocerca': posicion ? geocercaHunter(f) : '',
       'Última posición (hora Perú)': posicion ? fecha(f.fecha) : '',
       'Estado orientativo': clasificar(f),
+      'Últ. evento': posicion ? (f.ultimo_evento || 'No disponible') : 'No disponible',
       'Velocidad (km/h)': posicion && f.velocidad_kmh != null && String(f.velocidad_kmh).trim() !== '' ? Number(f.velocidad_kmh) : '',
       'Dirección': posicion ? (f.direccion || '') : '',
       'Última sincronización (hora Perú)': fecha(f.actualizado_en),
@@ -32,7 +33,7 @@ export async function exportarStatusHunterExcel(filas, opciones = {}) {
   const datos = filasStatusHunterExcel(filas, opciones);
   const libro = XLSX.utils.book_new();
   const hoja = XLSX.utils.json_to_sheet(datos);
-  hoja['!cols'] = [22, 22, 25, 25, 24, 19, 55, 29, 22, 25].map((wch) => ({ wch }));
+  hoja['!cols'] = [22, 22, 25, 25, 24, 18, 19, 55, 29, 22, 25].map((wch) => ({ wch }));
   hoja['!autofilter'] = { ref: hoja['!ref'] };
   XLSX.utils.book_append_sheet(libro, hoja, 'Status Hunter');
   const criterios = XLSX.utils.aoa_to_sheet([

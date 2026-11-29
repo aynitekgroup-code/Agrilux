@@ -30,10 +30,10 @@ const VENTANAS_RAPIDO = [4, 8, 16, 24, 48];
 const COLUMNAS = [
   { label: 'Placa', clase: 'text-left' },
   { label: 'Área', clase: 'text-left' },
+  { label: 'Geocerca asignada', clase: 'text-left' },
   { label: 'Últ. dirección', clase: 'text-left' },
   { label: 'Últ. evento', clase: 'text-left' },
   { label: 'Últ. fecha GPRS', clase: 'text-left' },
-  { label: 'Geocerca asignada', clase: 'text-left' },
   { label: 'Tiempo transcurrido', clase: 'text-right' },
 ];
 
@@ -411,6 +411,11 @@ export default function FleetSinReportar({ empresaId, fuente = 'real' }) {
                       <td className="px-3 py-2 text-slate-600">
                         {codigoArea(fila.unidad, fila.placa) || (fila.descripcion && fila.descripcion !== fila.placa ? fila.descripcion : '—')}
                       </td>
+                      <td className="px-3 py-2 text-slate-600 max-w-[180px]">
+                        <span className="block truncate" title={geocercaAsignada(fila)}>
+                          {geocercaAsignada(fila)}
+                        </span>
+                      </td>
                       <td className="px-3 py-2 text-slate-500 max-w-[260px]">
                         <span className="block truncate" title={fila.direccion || ''}>
                           {fila.direccion || '—'}
@@ -419,11 +424,6 @@ export default function FleetSinReportar({ empresaId, fuente = 'real' }) {
                       <td className="px-3 py-2 text-slate-600">{fila.ultimo_evento || '—'}</td>
                       <td className="px-3 py-2 whitespace-nowrap text-slate-600">
                         {fila.ultima_fecha ? formatearFechaHora(fila.ultima_fecha) : 'sin reporte'}
-                      </td>
-                      <td className="px-3 py-2 text-slate-600 max-w-[180px]">
-                        <span className="block truncate" title={geocercaAsignada(fila)}>
-                          {geocercaAsignada(fila)}
-                        </span>
                       </td>
                       <td className="px-3 py-2 text-right whitespace-nowrap">
                         <span
