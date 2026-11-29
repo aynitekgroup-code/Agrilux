@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { obtenerActividadFlota } from '../../../lib/agrotrackFlota';
 import { obtenerEstadoUnidadesFlota } from '../../../lib/agrotrackReportesGeocerca';
 import { diaMapaPeru } from '../../../lib/fechasMapa';
-import { matrizKilometros } from '../../../lib/matrizKilometros';
+import { clasificarKilometrosDia, matrizKilometros, sinRecorridoDia } from '../../../lib/matrizKilometros';
 import { codigoArea } from '../../../lib/agrotrackVisitasDia';
 import { normalizarPlaca } from '../../../lib/agrotrackGrupos';
 import {
@@ -10,10 +10,6 @@ import {
   filtrarFilasPorPlaca,
   useFiltroUnidadGrupo,
 } from './reportesComunes';
-
-function tieneRecorrido(fila, dias) {
-  return dias.some((dia) => Number(fila.valores?.[dia]) > 0);
-}
 
 function geocercaDeUnidad(unidad) {
   return String(
@@ -164,18 +160,18 @@ export default function FleetKilometrosDiarios({ empresaId, vehicles = [] }) {
       .filter((fila) => !texto || [fila.placa, fila.unidad].some((valor) => String(valor || '').toLowerCase().includes(texto)));
   }, [filas, placasFiltro, filtroGeocerca, geocercasPorPlaca, busqueda]);
   const cantidadSinRecorrido = useMemo(
-    () => filasFiltradas.filter((fila) => !tieneRecorrido(fila, datos.dias)).length,
-    [filasFiltradas, datos.dias],
+    () => filasFiltradas.filter((fila) => sinRecorridoDia(fila, hasta)).length,
+    [filasFiltradas, hasta],
   );
   const visibles = useMemo(
-    () => (soloSinRecorrido ? filasFiltradas.filter((fila) => !tieneRecorrido(fila, datos.dias)) : filasFiltradas),
-    [filasFiltradas, soloSinRecorrido, datos.dias],
+    () => (soloSinRecorrido ? filasFiltradas.filter((fila) => sinRecorridoDia(fila, hasta)) : filasFiltradas),
+    [filasFiltradas, soloSinRecorrido, hasta],
   );
 
   return (
     <section className="space-y-3 rounded-xl border bg-white p-4">
       <h2 className="text-lg font-semibold">Kilómetros diarios por unidad · Zonar</h2>
-      <p className="text-sm text-slate-600">Últimos 7 días hasta la fecha seleccionada. Rojo: cero kilómetros o sin dato. Cero kilómetros no confirma que el motor haya estado encendido.</p>
+      <p className="text-sm text-slate-600">Últimos 7 días hasta la fecha seleccionada (hora Perú). Rojo: 0 km informado; gris y —: distancia sin dato. Ninguno demuestra por sí solo encendido o ausencia de señal.</p>
       <label className="text-sm">
         Hasta (hora Perú)
         <input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} className="ml-2 rounded border p-2" />
@@ -205,6 +201,7 @@ export default function FleetKilometrosDiarios({ empresaId, vehicles = [] }) {
         </label>
         <button
           type="button"
+          disabled={estado !== 'listo'}
           onClick={() => setSoloSinRecorrido((activo) => !activo)}
           aria-pressed={soloSinRecorrido}
           className={`min-h-8 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
@@ -213,7 +210,7 @@ export default function FleetKilometrosDiarios({ empresaId, vehicles = [] }) {
               : 'border-slate-200 bg-white text-slate-600 hover:border-red-200 hover:text-red-700'
           }`}
         >
-          Solo sin recorrido ({cantidadSinRecorrido})
+          Sin recorrido el {hasta} ({estado === 'listo' ? cantidadSinRecorrido : '…'})
         </button>
       </div>
 
@@ -232,7 +229,7 @@ export default function FleetKilometrosDiarios({ empresaId, vehicles = [] }) {
               <tr>
                 <th className="px-2 py-1 text-left">Unidad</th>
                 <th className="px-2 py-1 text-left">Área</th>
-                {datos.dias.map((dia) => <th key={dia} className="whitespace-nowrap px-2 py-1">{dia}</th>)}
+                {datos.dias.map((dia) => <th key={dia} className={`whitespace-nowrap px-2 py-1 ${dia === hasta ? 'bg-emerald-100 text-emerald-900' : ''}`}>{dia}{dia === hasta ? ' · seleccionado' : ''}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -241,10 +238,11 @@ export default function FleetKilometrosDiarios({ empresaId, vehicles = [] }) {
                   <th className="px-2 py-1 text-left">{fila.placa}</th>
                   <td className="px-2 py-1 text-left">{codigoArea(fila.unidad, fila.placa) || 'Sin dato'}</td>
                   {datos.dias.map((dia) => {
-                    const km = fila.valores[dia];
-                    return (
-                      <td key={dia} className={`px-2 py-1 tabular-nums ${km == null || km === 0 ? 'bg-red-600 font-bold text-white' : ''}`}>
-                        {km == null ? '—' : km.toLocaleString('es-PE', { maximumFractionDigits: 2 })}
+                     const km = fila.valores[dia];
+                    const tipo = clasificarKilometrosDia(fila, dia);
+                     return (
+                      <td key={dia} title={tipo === 'sin-dato' ? 'Distancia sin dato' : tipo === 'cero' ? '0 km informado' : 'Distancia informada'} className={`px-2 py-1 tabular-nums ${tipo === 'sin-dato' ? 'bg-slate-200 font-bold text-slate-700' : tipo === 'cero' ? 'bg-red-600 font-bold text-white' : ''} ${dia === hasta ? 'border-x-2 border-emerald-600' : ''}`}>
+                        {tipo === 'sin-dato' ? '—' : Number(km).toLocaleString('es-PE', { maximumFractionDigits: 2 })}
                       </td>
                     );
                   })}

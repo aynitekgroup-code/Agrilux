@@ -16,3 +16,14 @@ export function matrizKilometros(dias, resultados, padron = []) {
   }));
   return [...unidades.values()].sort((a, b) => a.placa.localeCompare(b.placa, 'es', { numeric: true }));
 }
+
+/** El dato ausente no se interpreta como kilometraje medido ni como señal. */
+export function clasificarKilometrosDia(fila, dia) {
+  const valor = fila?.valores?.[dia];
+  if (valor == null || valor === '' || !Number.isFinite(Number(valor)) || Number(valor) < 0) return 'sin-dato';
+  return Number(valor) === 0 ? 'cero' : 'con-recorrido';
+}
+
+export function sinRecorridoDia(fila, dia) {
+  return clasificarKilometrosDia(fila, dia) !== 'con-recorrido';
+}

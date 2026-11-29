@@ -408,15 +408,16 @@ export function exportarEstadoUnidadesExcel(filas, { rangoTexto = '', periodo = 
   const datos = (filas || []).map((f) => {
     const estado = clasificarEstado(f, periodo?.hasta);
     return {
-      'Placa': f.placa,
+      'Unidad': f.placa,
       'Área': codigoArea(f.unidad || f.descripcion, f.placa) || '',
-      'Últ. fecha': f.ultima_fecha ? formatearFechaLarga(f.ultima_fecha) : '—',
+      'Geocerca': f.geocerca || (f.geocerca_ultima ? `Últ.: ${f.geocerca_ultima}` : 'Fuera de geocercas'),
+      'Última posición': f.ultima_fecha ? formatearFechaLarga(f.ultima_fecha) : '—',
       'Estado': f.sin_telemetria ? 'Sin telemetría' : STATUS_META[estado]?.label || estado,
-      'Dirección': f.direccion || '—',
-      'Últ. evento': f.ultimo_evento || '—',
       'Vel. (km/h)': f.ultima_velocidad == null ? '' : Number(f.ultima_velocidad),
+      'Dirección': f.direccion || '—',
+      'Sincronización': 'No disponible',
+      'Últ. evento': f.ultimo_evento || '—',
       'Odómetro actual': '—',
-      'Geocerca': f.geocerca || 'Fuera de geocercas',
       'División': f.geocerca_division || '—',
       // Fallback pedido por el Ing. Carlos Perez: si la última posición está
       // fuera, la última geocerca de campo en la que estuvo y cuándo.
@@ -427,8 +428,8 @@ export function exportarEstadoUnidadesExcel(filas, { rangoTexto = '', periodo = 
 
   const ws = XLSX.utils.json_to_sheet(datos);
   ws['!cols'] = [
-    { wch: 12 }, { wch: 30 }, { wch: 22 }, { wch: 15 }, { wch: 45 },
-    { wch: 22 }, { wch: 11 }, { wch: 17 }, { wch: 26 }, { wch: 18 },
+    { wch: 12 }, { wch: 30 }, { wch: 26 }, { wch: 22 }, { wch: 15 },
+    { wch: 11 }, { wch: 45 }, { wch: 22 }, { wch: 22 }, { wch: 17 }, { wch: 18 },
     { wch: 28 }, { wch: 22 },
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'Estado unidades');

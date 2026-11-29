@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matrizKilometros } from '../src/lib/matrizKilometros.js';
+import { matrizKilometros, clasificarKilometrosDia, sinRecorridoDia } from '../src/lib/matrizKilometros.js';
+
+test('filtro usa solo el día elegido y distingue cero de dato ausente', () => {
+  const fila = { valores: { '2026-11-26': 10, '2026-11-27': 0 } };
+  assert.equal(sinRecorridoDia(fila, '2026-11-26'), false);
+  assert.equal(sinRecorridoDia(fila, '2026-11-27'), true);
+  assert.equal(clasificarKilometrosDia(fila, '2026-11-27'), 'cero');
+  assert.equal(clasificarKilometrosDia(fila, '2026-11-25'), 'sin-dato');
+  assert.equal(sinRecorridoDia(fila, '2026-11-25'), true);
+});
 
 test('conserva el cero medido y no rellena días sin datos', () => {
   const filas = matrizKilometros(['2026-11-24', '2026-11-25'], [[{ placa: 'MOTO 1', km_recorridos: 0 }], []]);

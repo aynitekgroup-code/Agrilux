@@ -20,15 +20,16 @@ import { normalizarPlaca } from '../../../lib/agrotrackGrupos';
  * por placa" que importamos no trae odómetro (ver agrotrackPosiciones.js).
  */
 const COLUMNAS = [
-  { label: 'Placa', clase: 'text-left', nuevo: true },
+  { label: 'Unidad', clase: 'text-left', nuevo: true },
   { label: 'Área', clase: 'text-left', nuevo: true },
-  { label: 'Últ. fecha', clase: 'text-left' },
-  { label: 'Estado', clase: 'text-left' },
-  { label: 'Dirección', clase: 'text-left' },
-  { label: 'Últ. evento', clase: 'text-left' },
-  { label: 'Vel.', clase: 'text-right' },
-  { label: 'Odómetro', clase: 'text-right' },
   { label: 'Geocerca', clase: 'text-left' },
+  { label: 'Última posición', clase: 'text-left' },
+  { label: 'Estado', clase: 'text-left' },
+  { label: 'Velocidad', clase: 'text-right' },
+  { label: 'Dirección', clase: 'text-left' },
+  { label: 'Sincronización', clase: 'text-left' },
+  { label: 'Últ. evento', clase: 'text-left' },
+  { label: 'Odómetro', clase: 'text-right' },
 ];
 
 /** Auto-refresco del modo HISTÓRICO: cada 5 minutos se vuelve a llamar la RPC. */
@@ -44,7 +45,10 @@ function EstadoMaquinaria({ fila, ahoraRef, periodo, tiempoReal }) {
   const velocidad = Number(fila.ultima_velocidad || 0);
   let etiqueta;
   let tono;
-  if (clasificado === 'en_ruta' || velocidad > 5) {
+  if (clasificado === 'offline' || clasificado === 'fuera_servicio') {
+    etiqueta = clasificado === 'offline' ? 'Sin reporte reciente' : 'Sin telemetría';
+    tono = 'bg-rose-50 text-rose-700 border-rose-200';
+  } else if (clasificado === 'en_ruta' || velocidad > 5) {
     etiqueta = 'En movimiento';
     tono = 'bg-emerald-50 text-emerald-700 border-emerald-200';
   } else if (clasificado === 'detenido' || /ralent/i.test(evento) || (velocidad > 0 && velocidad <= 5)) {
@@ -451,32 +455,27 @@ export default function FleetUnitStatus({ empresaId, periodo = null, fuente = 'r
                       <td className="px-3 py-2 whitespace-nowrap text-slate-600">
                         {codigoArea(fila.unidad, fila.placa) || (fila.descripcion && fila.descripcion !== fila.placa ? fila.descripcion : '—')}
                       </td>
+                      <td className="px-3 py-2">
+                        {fila.geocerca ? <span className="font-semibold text-slate-800">{fila.geocerca}</span> : fila.geocerca_ultima ? <span className="font-semibold text-amber-700">Últ.: {fila.geocerca_ultima}</span> : <span className="text-slate-400">Fuera de geocercas</span>}
+                      </td>
                       <td className="px-3 py-2 whitespace-nowrap text-slate-600">
                         {formatearFechaHora(fila.ultima_fecha)}
                       </td>
                       <td className="px-3 py-2">
                         <EstadoMaquinaria fila={fila} ahoraRef={ahoraRef} periodo={periodo} tiempoReal={tiempoReal} />
                       </td>
+                      <td className="px-3 py-2 text-right whitespace-nowrap">
+                        {fila.ultima_velocidad == null ? '—' : `${numero(fila.ultima_velocidad, 0)} km/h`}
+                      </td>
                       <td className="px-3 py-2 text-slate-500 max-w-[260px]">
                         <span className="block truncate" title={fila.direccion || ''}>
                           {fila.direccion || '—'}
                         </span>
                       </td>
+                      <td className="px-3 py-2 whitespace-nowrap text-slate-500">No disponible</td>
                       <td className="px-3 py-2 text-slate-600">{fila.ultimo_evento || '—'}</td>
-                      <td className="px-3 py-2 text-right whitespace-nowrap">
-                        {fila.ultima_velocidad == null ? '—' : `${numero(fila.ultima_velocidad, 0)} km/h`}
-                      </td>
                       <td className="px-3 py-2 text-right whitespace-nowrap text-slate-600">
                         {fila.odometro == null ? '—' : `${numero(fila.odometro, 0)} km`}
-                      </td>
-                      <td className="px-3 py-2">
-                        {fila.geocerca ? (
-                          <span className="font-semibold text-slate-800">{fila.geocerca}</span>
-                        ) : fila.geocerca_ultima ? (
-                          <span className="font-semibold text-amber-700">Últ.: {fila.geocerca_ultima}</span>
-                        ) : (
-                          <span className="text-slate-400">Fuera de geocercas</span>
-                        )}
                       </td>
                     </tr>
                   ))}
@@ -496,7 +495,7 @@ export default function FleetUnitStatus({ empresaId, periodo = null, fuente = 'r
                         <span>Fuera de servicio: <b className="font-bold text-slate-700">{conteos.fuera_servicio}</b></span>
                       </span>
                     </td>
-                    <td className="px-3 py-2.5 text-right" colSpan={5}>
+                      <td className="px-3 py-2.5 text-right" colSpan={6}>
                       <span className="inline-flex items-center gap-1 text-[10px] font-normal text-slate-400">
                         <Gauge size={11} /> Odómetro no viene en el archivo de Zonar
                       </span>

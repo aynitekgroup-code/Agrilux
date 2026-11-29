@@ -8,7 +8,7 @@ import { estadoHunter as estado } from '../../../lib/hunterEstado';
 import { imagenStatusHunter, prepararStatusCompartido } from '../../../lib/hunterCompartir';
 import { ControlesFiltroUnidadGrupo } from './reportesComunes';
 
-const COLUMNAS = ['Unidad', 'Área', 'Última posición', 'Estado', 'Velocidad', 'Geocerca', 'Dirección', 'Sincronización'];
+const COLUMNAS = ['Unidad', 'Área', 'Geocerca', 'Última posición', 'Estado', 'Velocidad', 'Dirección', 'Sincronización'];
 const fecha = (valor) => valor ? new Date(valor).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'short' }) : '—';
 const normalizarBusqueda = (valor) => String(valor ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
 export default function HunterEstadoVivo({ empresaId }) {
@@ -222,7 +222,7 @@ export default function HunterEstadoVivo({ empresaId }) {
             {agrupar !== 'ninguno' && <h3 className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900">{grupo} · {unidades.length} unidades</h3>}
             <div className="grid gap-2 sm:grid-cols-2">{unidades.map((f) => { const categoria = estado(f, ahora); return <article key={f.equipo_id} className="min-w-0 rounded-lg border border-slate-200 p-3 text-xs text-slate-700">
               <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-slate-900">{f.unidad || f.equipo_id}</strong><span className={`rounded-full border px-2 py-1 text-[10px] font-semibold ${tonos[categoria]}`}>{categoria}</span></div>
-              <p className="mt-1">Área: {f.area_operativa || 'Sin área asignada'}</p><p>Geocerca: {geocercaHunter(f)}</p><p>Velocidad: {f.velocidad_kmh == null ? '—' : `${f.velocidad_kmh} km/h`}</p><p>Última posición: {fecha(f.fecha)} (Perú)</p><p className="break-words">Dirección: {f.direccion || '—'}</p><p>Sincronización: {fecha(f.actualizado_en)}</p>
+              <p className="mt-1">Área: {f.area_operativa || 'Sin área asignada'}</p><p>Geocerca: {geocercaHunter(f)}</p><p>Última posición: {fecha(f.fecha)} (Perú)</p><p>Estado: {categoria}</p><p>Velocidad: {f.velocidad_kmh == null ? '—' : `${f.velocidad_kmh} km/h`}</p><p className="break-words">Dirección: {f.direccion || '—'}</p><p>Sincronización: {fecha(f.actualizado_en)}</p>
             </article>; })}</div>
           </section>)}
         </div>
@@ -247,6 +247,7 @@ export default function HunterEstadoVivo({ empresaId }) {
                   <tr className="border-t border-slate-100 hover:bg-slate-50/70" key={f.equipo_id}>
                     <td className="whitespace-nowrap px-3 py-1.5 font-bold text-slate-800">{f.unidad || f.equipo_id}</td>
                     <td className="whitespace-nowrap px-3 py-1.5">{f.area_operativa || 'Sin área asignada'}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5">{geocercaHunter(f)}</td>
                     <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">{fecha(f.fecha)}</td>
                     <td className="whitespace-nowrap px-3 py-1.5">
                       <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${tonos[categoria]}`}>
@@ -254,7 +255,6 @@ export default function HunterEstadoVivo({ empresaId }) {
                       </span>
                     </td>
                     <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">{f.velocidad_kmh == null ? '—' : `${f.velocidad_kmh} km/h`}</td>
-                    <td className="whitespace-nowrap px-3 py-1.5">{geocercaHunter(f)}</td>
                     <td className="min-w-[180px] max-w-xs truncate px-3 py-1.5" title={f.direccion || ''}>{f.direccion || '—'}</td>
                     <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">{fecha(f.actualizado_en)}</td>
                   </tr>

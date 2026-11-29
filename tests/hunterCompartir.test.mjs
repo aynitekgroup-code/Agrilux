@@ -7,5 +7,5 @@ test('el reporte compartido conserva filtros, hora, estado y solo unidades visib
   const r = prepararStatusCompartido(filas, { fecha: (v) => v || '—', clasificar: () => 'Apagado', geocerca: () => 'Campo', filtros: 'Área: Cosecha', generado: 'corte' });
   assert.equal(r.generado, 'corte');
   assert.equal(r.filtros, 'Área: Cosecha');
-  assert.deepEqual(r.filas, [{ unidad: 'CASE 2', area: 'Cosecha', estado: 'Apagado', geocerca: 'Campo', posicion: 'fecha-real' }]);
+  assert.deepEqual(r.filas, [{ unidad: 'CASE 2', area: 'Cosecha', geocerca: 'Campo', posicion: 'fecha-real', estado: 'Apagado', velocidad: '—', direccion: '—', sincronizacion: '—' }]);
 });

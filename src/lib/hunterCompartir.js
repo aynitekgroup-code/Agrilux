@@ -2,12 +2,12 @@
 export function prepararStatusCompartido(filas, { fecha, clasificar, geocerca, filtros, generado }) {
   return {
     generado: fecha(generado), filtros: filtros || 'Todos',
-    filas: filas.map((f) => ({ unidad: String(f.unidad || f.equipo_id || '—'), area: String(f.area_operativa || 'Sin área'), estado: clasificar(f), geocerca: String(geocerca(f) || '—'), posicion: fecha(f.fecha) })),
+    filas: filas.map((f) => ({ unidad: String(f.unidad || f.equipo_id || '—'), area: String(f.area_operativa || 'Sin área'), geocerca: String(geocerca(f) || '—'), posicion: fecha(f.fecha), estado: clasificar(f), velocidad: f.velocidad_kmh == null ? '—' : `${f.velocidad_kmh} km/h`, direccion: String(f.direccion || '—'), sincronizacion: fecha(f.actualizado_en) })),
   };
 }
 
 export async function imagenStatusHunter(reporte) {
-  const ancho = 1000, altoFila = 70, alto = 210 + reporte.filas.length * altoFila;
+  const ancho = 1000, altoFila = 108, alto = 210 + reporte.filas.length * altoFila;
   const canvas = document.createElement('canvas'); canvas.width = ancho; canvas.height = alto;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('No se pudo crear la imagen del reporte.');
@@ -22,8 +22,9 @@ export async function imagenStatusHunter(reporte) {
     const y = 197 + i * altoFila;
     if (i % 2 === 0) { ctx.fillStyle = '#f0fdf4'; ctx.fillRect(20, y - 8, 960, altoFila); }
     ctx.fillStyle = '#0f172a'; ctx.font = 'bold 20px sans-serif'; ctx.fillText(f.unidad, 30, y + 14, 280);
-    ctx.fillStyle = '#065f46'; ctx.font = 'bold 17px sans-serif'; ctx.fillText(f.estado, 330, y + 14, 620);
-    ctx.fillStyle = '#475569'; ctx.font = '16px sans-serif'; ctx.fillText(`Área: ${f.area} · Geocerca: ${f.geocerca} · Última posición: ${f.posicion}`, 30, y + 43, 940);
+    ctx.fillStyle = '#475569'; ctx.font = '16px sans-serif'; ctx.fillText(`Área: ${f.area} · Geocerca: ${f.geocerca} · Última posición: ${f.posicion}`, 30, y + 39, 940);
+    ctx.fillText(`Estado: ${f.estado} · Velocidad: ${f.velocidad} · Dirección: ${f.direccion}`, 30, y + 63, 940);
+    ctx.fillText(`Sincronización: ${f.sincronizacion}`, 30, y + 87, 940);
   });
   return new Promise((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('No se pudo generar la imagen.')), 'image/png'));
 }
