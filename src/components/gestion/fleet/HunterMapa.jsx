@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CircleMarker, GeoJSON, MapContainer, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
+import { Mic, MicOff } from 'lucide-react';
 import { prepararRecorrido } from '../../../../agentes/hunter/parse-core.mjs';
 import { listarGeocercas } from '../../../lib/agrotrackGeocercas';
 import { estadoHunter } from '../../../lib/hunterEstado';
@@ -36,6 +37,11 @@ export default function HunterMapa({ empresaId }) {
   const [revision, setRevision] = useState(0);
   const [revisionHistorico, setRevisionHistorico] = useState(0);
   const [capa, setCapa] = useState('satelite');
+  // Voz
+  const [escuchando, setEscuchando] = useState(false);
+  const [mensajeVoz, setMensajeVoz] = useState('');
+  const recognitionRef = useRef(null);
+  const voiceSequence = useRef(0);
 
   useEffect(() => {
     if (!empresaId) return undefined;
@@ -81,10 +87,116 @@ export default function HunterMapa({ empresaId }) {
   const tramos = useMemo(() => tramosMapaHunter(puntos), [puntos]);
   const sinCoordenadas = visibles.filter((u) => !coordenadasHunter(u)).length;
 
+  // Buscador por voz (Web Speech API)
+  const normalizarBusqueda = (texto) =>
+    (texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
+
+  const aplicarVoz = (transcript) => {
+    const limpio = transcript.trim();
+    if (!limpio) return;
+    setBusqueda(limpio);
+    setMensajeVoz(`Buscando: "${limpio}"`);
+  };
+
+  const toggleVoz = () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setMensajeVoz('Tu navegador no soporta voz. Usa Chrome o Edge.');
+      return;
+    }
+    if (escuchando) {
+      recognitionRef.current?.stop();
+      setEscuchando(false);
+      return;
+    }
+    voiceSequence.current += 1;
+    const seq = voiceSequence.current;
+    const rec = new SpeechRecognition();
+    rec.lang = 'es-PE';
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 3;
+    recognitionRef.current = rec;
+    rec.onresult = (event) => {
+      if (seq !== voiceSequence.current) return;
+      const transcript = Array.from(event.results)
+        .map((r) => r[0].transcript)
+        .join(' ')
+        .trim();
+      if (event.results[0].isFinal) {
+        aplicarVoz(transcript);
+        setEscuchando(false);
+      }
+    };
+    rec.onerror = (event) => {
+      if (seq !== voiceSequence.current) return;
+      const mensajes = {
+        'not-allowed': 'Permite el micrófono en el navegador.',
+        'service-not-allowed': 'Servicio de voz no disponible.',
+        'no-speech': 'No te escuché. Intenta de nuevo.',
+        network: 'La voz necesita internet.',
+      };
+      setMensajeVoz(mensajes[event.error] || 'Error de voz.');
+      setEscuchando(false);
+    };
+    rec.onend = () => {
+      if (seq === voiceSequence.current) setEscuchando(false);
+    };
+    setEscuchando(true);
+    setMensajeVoz('Escuchando… di la unidad.');
+    rec.start();
+  };
+
   return <section className="space-y-3 rounded-xl border border-emerald-200 bg-white p-3">
     <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-bold text-slate-900">Mapa de flota · Hunter 360</h3><p className="text-xs text-slate-600">Posiciones y recorridos exclusivamente de Hunter · hora Perú.</p></div><button type="button" className="rounded border px-3 py-2 text-xs font-semibold" onClick={() => setRevision((n) => n + 1)}>Actualizar posiciones</button></div>
     <div className="flex flex-wrap gap-2" aria-label="Vistas del mapa Hunter">{[['vivo', 'Ubicación de unidades'], ['historico', 'Ubicación histórica']].map(([id, titulo]) => <button type="button" key={id} aria-pressed={modo === id} onClick={() => setModo(id)} className={`rounded-lg border px-3 py-2 text-sm font-semibold ${modo === id ? 'bg-emerald-800 text-white' : 'bg-white text-emerald-800'}`}>{titulo}</button>)}</div>
-    <div className="flex flex-wrap items-end gap-3 text-sm">{modo === 'vivo' ? <label>Buscar unidad<input type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Nombre o identificador" className="block rounded border p-2" /></label> : <><label>Unidad Hunter<select value={equipo} onChange={(e) => setEquipo(e.target.value)} className="block max-w-full rounded border p-2"><option value="">Selecciona una unidad</option>{unidades.map((u) => <option key={u.equipo_id} value={u.equipo_id}>{u.unidad || u.equipo_id}</option>)}</select></label><label>Fecha (Perú)<input type="date" max={hoyPeru()} value={dia} onChange={(e) => setDia(e.target.value)} className="block rounded border p-2" /></label><button type="button" disabled={!equipo || cargando} onClick={() => setRevisionHistorico((n) => n + 1)} className="rounded border px-3 py-2 text-xs disabled:opacity-50">Consultar de nuevo</button></>}<button type="button" onClick={() => setCapa((c) => c === 'satelite' ? 'calle' : 'satelite')} className="rounded border px-3 py-2 text-xs">Vista {capa === 'satelite' ? 'calle' : 'satélite'}</button></div>
+    <div className="flex flex-wrap items-end gap-3 text-sm">
+      {modo === 'vivo' ? (
+        <label className="flex items-center gap-2">
+          Buscar unidad
+          <div className="relative">
+            <input
+              type="search"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Nombre o identificador"
+              className="block rounded border p-2 pr-10"
+            />
+            <button
+              type="button"
+              onClick={toggleVoz}
+              disabled={escuchando}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-emerald-700 hover:text-emerald-900"
+              aria-label={escuchando ? 'Detener búsqueda por voz' : 'Buscar unidad por voz'}
+              title={escuchando ? 'Escuchando…' : 'Buscar por voz'}
+            >
+              {escuchando ? <MicOff size={18} className="animate-pulse" /> : <Mic size={18} />}
+            </button>
+          </div>
+        </label>
+      ) : (
+        <>
+          <label>
+            Unidad Hunter
+            <select value={equipo} onChange={(e) => setEquipo(e.target.value)} className="block max-w-full rounded border p-2">
+              <option value="">Selecciona una unidad</option>
+              {unidades.map((u) => <option key={u.equipo_id} value={u.equipo_id}>{u.unidad || u.equipo_id}</option>)}
+            </select>
+          </label>
+          <label>
+            Fecha (Perú)
+            <input type="date" max={hoyPeru()} value={dia} onChange={(e) => setDia(e.target.value)} className="block rounded border p-2" />
+          </label>
+          <button type="button" disabled={!equipo || cargando} onClick={() => setRevisionHistorico((n) => n + 1)} className="rounded border px-3 py-2 text-xs disabled:opacity-50">
+            Consultar de nuevo
+          </button>
+        </>
+      )}
+      <button type="button" onClick={() => setCapa((c) => c === 'satelite' ? 'calle' : 'satelite')} className="rounded border px-3 py-2 text-xs">
+        Vista {capa === 'satelite' ? 'calle' : 'satélite'}
+      </button>
+    </div>
+    {mensajeVoz && <p className="text-xs text-slate-600">{mensajeVoz}</p>}
     {errorVivo && <p role="alert" className="text-sm text-red-700">{errorVivo}</p>}{avisoGeo && <p role="status" className="text-xs text-amber-800">{avisoGeo}</p>}{error && <p role="alert" className="text-sm text-red-700">{error}</p>}{cargando && <p role="status" className="text-sm">Consultando recorrido Hunter…</p>}
     {modo === 'vivo' ? <p className="text-xs text-slate-600">{visibles.length} unidades · {sinCoordenadas} sin coordenadas válidas. La posición puede ser antigua; revisa su fecha.</p> : <p className="text-xs text-slate-600">{!equipo ? 'Selecciona unidad y fecha.' : `${puntos.length} puntos válidos. Los huecos mayores de 5 minutos no se unen; las líneas entre puntos no confirman la ruta exacta.`}</p>}
     <MapContainer center={[-6.78, -79.83]} zoom={12} className="h-[65vh] min-h-[350px] w-full rounded-lg" scrollWheelZoom>

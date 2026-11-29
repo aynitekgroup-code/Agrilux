@@ -474,6 +474,9 @@ export default function HunterEstadoVivo({ empresaId }) {
                   Quitar filtros
                 </button>
               ) : null}
+            <span className="text-xs text-slate-500 ml-auto whitespace-nowrap">
+              {filasVistas.length} de {filas.length} unidad{filas.length === 1 ? '' : 'es'}
+            </span>
             </div>
           ) : null}
 

@@ -435,6 +435,9 @@ export default function FleetUnitStatus({ empresaId, periodo = null, fuente = 'r
                 Quitar filtros
               </button>
             ) : null}
+            <span className="text-xs text-slate-500 ml-auto whitespace-nowrap">
+              {filasVistas.length} de {filas.length} unidad{filas.length === 1 ? '' : 'es'}
+            </span>
           </div>
         ) : null}
       </div>
