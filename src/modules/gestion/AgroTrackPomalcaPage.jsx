@@ -14,6 +14,7 @@ import { cargarVehiculosMaestro } from '../../lib/agrotrackVehiculos';
 import FleetHeader from '../../components/gestion/fleet/FleetHeader';
 import FleetKpis from '../../components/gestion/fleet/FleetKpis';
 import FleetMap from '../../components/gestion/fleet/FleetMap';
+import HunterMapa from '../../components/gestion/fleet/HunterMapa';
 import VehicleList from '../../components/gestion/fleet/VehicleList';
 import FleetReports from '../../components/gestion/fleet/FleetReports';
 import HunterReports from '../../components/gestion/fleet/HunterTablaDiaria';
@@ -86,6 +87,7 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
   const [section, setSection] = useState(() => searchParams.get('section') || initialSection);
   const [destinoInterno, setDestinoInterno] = useState(null);
   const [proveedorReportes, setProveedorReportes] = useState('hunter');
+  const [proveedorMapa, setProveedorMapa] = useState('zonar');
   const [reporteActivo, setReporteActivo] = useState('hunter-reportes');
   const [vistaGeocercas, setVistaGeocercas] = useState('diaria');
   const [selectedFleetModule, setSelectedFleetModule] = useState('flota');
@@ -476,7 +478,9 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
               </span>
             ) : null}
           </div>
+          <div className="flex gap-2" aria-label="Proveedor del mapa">{[['zonar', 'Zonar'], ['hunter', 'Hunter 360']].map(([id, nombre]) => <button key={id} type="button" aria-pressed={proveedorMapa === id} onClick={() => setProveedorMapa(id)} className={`rounded-lg border px-4 py-2 text-sm font-semibold ${proveedorMapa === id ? 'bg-forest text-white' : 'bg-white text-emerald-800'}`}>{nombre}</button>)}</div>
           <ErrorBoundary mensaje="No se pudo dibujar el mapa. Revisa la sección y pulsa Reintentar.">
+            {proveedorMapa === 'hunter' ? <HunterMapa empresaId={empresa_activa_id} /> :
             <FleetMap
               empresaId={empresa_activa_id}
               actualizarMapaCada={actualizarMapaCada}
@@ -494,7 +498,7 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
               mostrarTablasAlFinal={false}
               errorUnidades={hayErrorPanel ? panel.error : null}
               onReintentarUnidades={recargarPanel}
-            />
+            />}
           </ErrorBoundary>
         </div>
       ) : null}
