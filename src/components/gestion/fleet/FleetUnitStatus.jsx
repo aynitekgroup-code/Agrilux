@@ -77,6 +77,7 @@ export default function FleetUnitStatus({ empresaId, periodo = null, fuente = 'r
   const [generadoEn, setGeneradoEn] = useState(null);
 
   const [filtroGeocerca, setFiltroGeocerca] = useState('');
+  const [filtroArea, setFiltroArea] = useState('');
   // Modo TIEMPO REAL con los datos que el agente trae de Zonar
   // (agrotrack_estado_vivo). Activo por defecto; "Histórico" vuelve al
   // reporte por rango de siempre.
@@ -225,6 +226,11 @@ export default function FleetUnitStatus({ empresaId, periodo = null, fuente = 'r
     return [...set].sort((a, b) => String(a || 'zzz').localeCompare(String(b || 'zzz'), 'es'));
   }, [filasConSinTelemetria]);
 
+  const opcionesAreas = useMemo(() => {
+    const set = new Set(filasConSinTelemetria.map((f) => f.area_operativa || f.descripcion || '').filter(Boolean));
+    return [...set].sort((a, b) => a.localeCompare(b, 'es'));
+  }, [filasConSinTelemetria]);
+
   // Filas visibles con los filtros aplicados (la tabla, el pie y el Excel
   // usan estas; sin filtros es exactamente lo que devolvió la RPC).
   const filasVistas = useMemo(() => filtrarFilasPorPlaca(filasConSinTelemetria, placasFiltro, (fila) => fila.placa)
@@ -233,8 +239,12 @@ export default function FleetUnitStatus({ empresaId, periodo = null, fuente = 'r
         const g = geocercaMostrada(f);
         if (filtroGeocerca === FUERA ? g !== '' : g !== filtroGeocerca) return false;
       }
+      if (filtroArea) {
+        const a = f.area_operativa || f.descripcion || '';
+        if (a !== filtroArea) return false;
+      }
       return true;
-    }), [filasConSinTelemetria, placasFiltro, filtroGeocerca]);
+    }), [filasConSinTelemetria, placasFiltro, filtroGeocerca, filtroArea]);
 
   // Tabla limitada a 15 filas; Excel y contadores usan la lista completa.
   const { filasVistas: filasTabla, expandido, alternar, total } = useLimiteFilas(filasVistas);
@@ -242,6 +252,7 @@ export default function FleetUnitStatus({ empresaId, periodo = null, fuente = 'r
   const filtroTexto = [
     mostrar === 'unidades' && opcionFiltro ? `máquina ${opcionFiltro}` : '',
     mostrar === 'grupos' && opcionFiltro ? `grupo ${opcionFiltro}` : '',
+    filtroArea ? `área ${filtroArea}` : '',
     filtroGeocerca ? `geocerca ${filtroGeocerca === FUERA ? 'sin geocerca' : filtroGeocerca}` : '',
   ].filter(Boolean).join(' · ');
 
@@ -391,6 +402,17 @@ export default function FleetUnitStatus({ empresaId, periodo = null, fuente = 'r
               gruposInfo={gruposInfo}
             />
             <label className="min-w-0">
+              <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">Área</span>
+              <select
+                value={filtroArea}
+                onChange={(e) => setFiltroArea(e.target.value)}
+                className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+              >
+                <option value="">Todas las áreas</option>
+                {opcionesAreas.map((a) => <option key={a} value={a}>{a}</option>)}
+              </select>
+            </label>
+            <label className="min-w-0">
               <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">Geocerca</span>
               <select
                 value={filtroGeocerca}
@@ -403,12 +425,12 @@ export default function FleetUnitStatus({ empresaId, periodo = null, fuente = 'r
                 ))}
               </select>
             </label>
-            {opcionFiltro || filtroGeocerca ? (
+            {opcionFiltro || filtroGeocerca || filtroArea ? (
               <button
                 type="button"
-                onClick={() => { setOpcionFiltro(''); setFiltroGeocerca(''); }}
+                onClick={() => { setOpcionFiltro(''); setFiltroGeocerca(''); setFiltroArea(''); }}
                 className="px-2 py-1.5 rounded-lg text-[10px] font-semibold text-slate-400 hover:text-slate-600 hover:bg-slate-50"
-                title="Quitar filtros de máquina y geocerca"
+                title="Quitar filtros de máquina, área y geocerca"
               >
                 Quitar filtros
               </button>

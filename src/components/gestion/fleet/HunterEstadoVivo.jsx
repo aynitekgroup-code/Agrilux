@@ -108,6 +108,7 @@ export default function HunterEstadoVivo({ empresaId }) {
   const [mostrar, setMostrar] = useState('grupos');
   const [opcionFiltro, setOpcionFiltro] = useState('');
   const [filtroGeocerca, setFiltroGeocerca] = useState('');
+  const [filtroArea, setFiltroArea] = useState('');
   const [gruposDisponibles, setGruposDisponibles] = useState(true);
   const [areasDisponibles, setAreasDisponibles] = useState(true);
   const [geocercasDisponibles, setGeocercasDisponibles] = useState(true);
@@ -224,15 +225,20 @@ export default function HunterEstadoVivo({ empresaId }) {
   const opcionesUnidad = mostrar === 'unidades' && opcionFiltro && !opciones.unidades.some(({ valor }) => valor === opcionFiltro)
     ? [...opciones.unidades, { valor: opcionFiltro, etiqueta: opcionFiltro }] : opciones.unidades;
 
+  const opcionesAreas = useMemo(() => {
+    const set = new Set(ordenadas.map((f) => f.area_operativa || '').filter(Boolean));
+    return [...set].sort((a, b) => a.localeCompare(b, 'es'));
+  }, [ordenadas]);
+
   const desdeMs = Date.parse(consulta.desde || '');
   const hastaMs = Date.parse(consulta.hasta || '');
 
   // Filas visibles con los filtros aplicados. En modo Histórico se marca con
   // `fueraDeRango` a la unidad cuya última posición no cae en el rango.
   const filasVistas = useMemo(
-    () => filtrarUnidadesHunter(ordenadas, { mostrar, opcionFiltro, filtroGeocerca })
+    () => filtrarUnidadesHunter(ordenadas, { mostrar, opcionFiltro, filtroGeocerca, filtroArea: filtroArea || '' })
       .map((f) => (tiempoReal || dentroDeRango(f.fecha, desdeMs, hastaMs) ? f : { ...f, fueraDeRango: true })),
-    [ordenadas, mostrar, opcionFiltro, filtroGeocerca, tiempoReal, desdeMs, hastaMs],
+    [ordenadas, mostrar, opcionFiltro, filtroGeocerca, filtroArea, tiempoReal, desdeMs, hastaMs],
   );
 
   // Tabla limitada a 15 filas; Excel, pie y compartición usan la lista completa.
@@ -252,6 +258,7 @@ export default function HunterEstadoVivo({ empresaId }) {
   const filtroTexto = [
     mostrar === 'unidades' && opcionFiltro ? `máquina ${opcionFiltro}` : '',
     mostrar === 'grupos' && opcionFiltro ? `grupo ${opcionFiltro}` : '',
+    filtroArea ? `área ${filtroArea}` : '',
     filtroGeocerca ? `geocerca ${filtroGeocerca}` : '',
   ].filter(Boolean).join(' · ');
 
@@ -436,6 +443,17 @@ export default function HunterEstadoVivo({ empresaId }) {
                 opcionesUnidades={opcionesUnidad}
               />
               <label className="min-w-0">
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">Área</span>
+                <select
+                  value={filtroArea}
+                  onChange={(e) => setFiltroArea(e.target.value)}
+                  className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                >
+                  <option value="">Todas las áreas</option>
+                  {opcionesAreas.map((a) => <option key={a} value={a}>{a}</option>)}
+                </select>
+              </label>
+              <label className="min-w-0">
                 <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">Geocerca</span>
                 <select
                   value={filtroGeocerca}
@@ -446,12 +464,12 @@ export default function HunterEstadoVivo({ empresaId }) {
                   {opcionesGeocerca.map((g) => <option key={g} value={g}>{g}</option>)}
                 </select>
               </label>
-              {opcionFiltro || filtroGeocerca ? (
+              {opcionFiltro || filtroGeocerca || filtroArea ? (
                 <button
                   type="button"
-                  onClick={() => { setOpcionFiltro(''); setFiltroGeocerca(''); }}
+                  onClick={() => { setOpcionFiltro(''); setFiltroGeocerca(''); setFiltroArea(''); }}
                   className="px-2 py-1.5 rounded-lg text-[10px] font-semibold text-slate-400 hover:text-slate-600 hover:bg-slate-50"
-                  title="Quitar filtros de unidad/grupo y geocerca"
+                  title="Quitar filtros de unidad/grupo, área y geocerca"
                 >
                   Quitar filtros
                 </button>
