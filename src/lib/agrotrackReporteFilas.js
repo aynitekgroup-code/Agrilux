@@ -42,6 +42,24 @@ export function completarUnidadesReporte(filas = [], unidades = [], periodo = nu
 }
 
 export function calcularSinReportar(filas = [], ahora = new Date(), ventanaHoras = 24) {
+  return marcarSinReportar(filas, ahora, ventanaHoras).filter((f) => f.sinReportar)
+    .sort((a, b) => a.antiguedadMs === b.antiguedadMs ? 0 : b.antiguedadMs - a.antiguedadMs);
+}
+
+/** Conteo sin filtrar: total, sin reportar y reportando contra la ventana.
+ *  Lo usa el pie del reporte para no dar «Reportando: 0» cuando solo se
+ *  muestran las filas que exceden la ventana. */
+export function conteoSinReportar(filas = [], ahora = new Date(), ventanaHoras = 24) {
+  const marcadas = marcarSinReportar(filas, ahora, ventanaHoras);
+  return {
+    total: marcadas.length,
+    sinReportar: marcadas.filter((f) => f.sinReportar).length,
+    reportando: marcadas.filter((f) => !f.sinReportar).length,
+  };
+}
+
+/** Marca cada fila con `sinReportar` y `transcurrido` sin filtrar ni ordenar. */
+function marcarSinReportar(filas = [], ahora = new Date(), ventanaHoras = 24) {
   const ms = new Date(ahora).getTime();
   return filas.map((f) => {
     const t = Date.parse(f.ultima_fecha || '');
@@ -57,8 +75,7 @@ export function calcularSinReportar(filas = [], ahora = new Date(), ventanaHoras
       transcurrido: !valido ? 'sin reporte' : dias > 0 ? `hace ${dias} d ${horas} h`
         : horas > 0 ? `hace ${horas} h ${minutos % 60} min` : `hace ${minutos} min`,
     };
-  }).filter((f) => f.sinReportar)
-    .sort((a, b) => a.antiguedadMs === b.antiguedadMs ? 0 : b.antiguedadMs - a.antiguedadMs);
+  });
 }
 
 export function describirPosicion(fecha, ahora = new Date(), umbralMinutos = 30) {

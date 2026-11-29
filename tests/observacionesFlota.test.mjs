@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { completarUnidadesReporte, calcularSinReportar, describirPosicion, recorridoEsCero, compararUnidades } from '../src/lib/agrotrackReporteFilas.js';
+import { completarUnidadesReporte, calcularSinReportar, conteoSinReportar, describirPosicion, recorridoEsCero, compararUnidades } from '../src/lib/agrotrackReporteFilas.js';
 
 test('recorrido cero distingue cero medido de ausencia de datos', () => {
   assert.equal(recorridoEsCero({ km_recorridos: 0 }), true);
@@ -56,6 +56,20 @@ test('sin reportar aplica 8/16/24/48 h y conserva estados para Excel', () => {
     assert.ok(resultado.every((f) => f.sinReportar && f.transcurrido));
   }
   assert.deepEqual(calcularSinReportar(filas, ahora, 48).map((f) => f.placa), ['NUNCA']);
+});
+
+test('el conteo del pie no da Reportando 0 cuando solo se muestran las que exceden la ventana', () => {
+  const ahora = new Date('2026-11-23T12:00:00Z');
+  const filas = [
+    { placa: 'VIEJA', ultima_fecha: '2026-11-22T11:00:00Z' },
+    { placa: 'NUEVA', ultima_fecha: '2026-11-23T11:00:00Z' },
+    { placa: 'NUNCA', ultima_fecha: null },
+  ];
+  const mostradas = calcularSinReportar(filas, ahora, 24);
+  assert.deepEqual(mostradas.map((f) => f.placa), ['NUNCA', 'VIEJA']);
+  assert.deepEqual(conteoSinReportar(filas, ahora, 24), { total: 3, sinReportar: 2, reportando: 1 });
+  assert.deepEqual(conteoSinReportar(filas, ahora, 48), { total: 3, sinReportar: 1, reportando: 2 });
+  assert.deepEqual(conteoSinReportar([], ahora, 24), { total: 0, sinReportar: 0, reportando: 0 });
 });
 
 test('posiciones antiguas y sin fecha nunca se anuncian como actuales', () => {

@@ -8,7 +8,7 @@ import { armarContextoReporte } from '../../../lib/reportesIa';
 import { llamarIaGestion } from '../../../lib/agrotrackIa';
 import { CuerpoEstado, useLimiteFilas, BotonVerMas, useFiltroUnidadGrupo, ControlesFiltroUnidadGrupo, filtrarFilasPorPlaca, RelojEnVivo } from './reportesComunes';
 import { normalizarPlaca } from '../../../lib/agrotrackGrupos';
-import { calcularSinReportar } from '../../../lib/agrotrackReporteFilas.js';
+import { calcularSinReportar, conteoSinReportar } from '../../../lib/agrotrackReporteFilas.js';
 
 /**
  * Reporte "Unidades sin reportar" (réplica de la captura de Zonar:
@@ -148,10 +148,12 @@ export default function FleetSinReportar({ empresaId, fuente = 'real' }) {
   // Tabla limitada a 15 filas; Excel e IA usan la lista completa.
   const { filasVistas: filasTabla, expandido, alternar, total } = useLimiteFilas(filasVistas);
 
-  const conteos = useMemo(() => ({
-    sinReportar: filasVistas.filter((f) => f.sinReportar).length,
-    reportando: filasVistas.filter((f) => !f.sinReportar).length,
-  }), [filasVistas]);
+  // Conteo sobre TODAS las filas del rango: `filasVistas` solo conserva las
+  // que exceden la ventana, así que contar ahí daba «Reportando: 0» siempre.
+  const conteos = useMemo(
+    () => conteoSinReportar(filtrarFilasPorPlaca(filasConSinTelemetria, placasFiltro), ahora, ventana),
+    [filasConSinTelemetria, placasFiltro, ahora, ventana],
+  );
 
   // Aplica la ventana escrita por el usuario (solo al pulsar "Aplicar" o Enter).
   const aplicarVentana = () => {
@@ -445,7 +447,7 @@ export default function FleetSinReportar({ empresaId, fuente = 'real' }) {
                 <tfoot>
                   <tr className="bg-slate-50 text-slate-700 font-bold">
                     <td className="px-3 py-2.5" colSpan={5}>
-                      {filasVistas.length} unidad{filasVistas.length === 1 ? '' : 'es'} · ventana de {ventana} h
+                      {filasVistas.length} de {conteos.total} unidad{conteos.total === 1 ? '' : 'es'} sin reportar · ventana de {ventana} h
                     </td>
                     <td className="px-3 py-2.5" colSpan={2}>
                       <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-normal text-slate-500">

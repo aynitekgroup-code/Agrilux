@@ -273,6 +273,49 @@ export function exportarSinReportarExcel(filas, { ventanaHoras = 24, generado = 
   XLSX.writeFile(wb, `Agrilux_Unidades_Sin_Reportar_${ventanaHoras}h_${fecha}.xlsx`);
 }
 
+/**
+ * Reporte "Unidades sin reportar · Hunter 360" a Excel.
+ *
+ * Misma estructura que la versión Zonar, pero la fuente es la última posición
+ * de `agrotrack_hunter_estado_vivo` (una fila por equipo) y no hay geocerca
+ * ni evento calculados: no se inventan columnas que Hunter no entrega.
+ *
+ * @param {Array} filas  filas ya enriquecidas con `transcurrido`/`sinReportar`
+ * @param {{ventanaHoras: number, generado?: Date|string|null}} opciones
+ */
+export function exportarSinReportarHunterExcel(filas, { ventanaHoras = 24, generado = null } = {}) {
+  const wb = XLSX.utils.book_new();
+
+  const datos = (filas || []).map((f) => ({
+    'Unidad': f.unidad || '—',
+    'Identificador': f.equipo_id || '—',
+    'Última posición': f.fecha ? formatearFechaLarga(f.fecha) : 'sin reporte',
+    'Última dirección': f.direccion || '—',
+    'Tiempo transcurrido': f.transcurrido || '—',
+    'Estado': f.sinReportar ? 'Sin reportar' : 'Reportando',
+  }));
+
+  const ws = XLSX.utils.json_to_sheet(datos);
+  ws['!cols'] = [{ wch: 30 }, { wch: 22 }, { wch: 24 }, { wch: 45 }, { wch: 20 }, { wch: 14 }];
+  XLSX.utils.book_append_sheet(wb, ws, 'Sin reportar');
+
+  const sinReportar = (filas || []).filter((f) => f.sinReportar).length;
+  agregarCriterio(wb, [
+    { Concepto: 'Reporte', Detalle: 'Unidades sin reportar · Hunter 360 (Agrilux)' },
+    { Concepto: 'Ventana', Detalle: `${ventanaHoras} horas` },
+    { Concepto: 'Criterio', Detalle: `Sin reportar = última posición de Hunter anterior a (ahora − ${ventanaHoras} h); dentro de la ventana = reportando` },
+    { Concepto: 'Orden', Detalle: 'Mayor antigüedad primero (las que llevan más tiempo sin reportar arriba)' },
+    { Concepto: 'Total', Detalle: `${(filas || []).length} unidad(es); ${sinReportar} sin reportar` },
+    { Concepto: 'Fuente', Detalle: 'public.agrotrack_hunter_estado_vivo (última posición conocida de cada equipo; una fila por equipo)' },
+    { Concepto: 'Advertencia', Detalle: 'Sin reportar no prueba apagado, avería ni falta de trabajo: contrasta con el parte diario' },
+    { Concepto: 'Horario', Detalle: 'Hora de Perú (UTC-5)' },
+    { Concepto: 'Generado', Detalle: (generado ? new Date(generado) : new Date()).toLocaleString('es-PE') },
+  ]);
+
+  const fechaArchivo = new Date().toISOString().slice(0, 10);
+  XLSX.writeFile(wb, `Agrilux_Hunter_Unidades_Sin_Reportar_${ventanaHoras}h_${fechaArchivo}.xlsx`);
+}
+
 /* -------------------------------------------------------------------------
  * 14/11/2026 · Tabla dinámica diaria de geocercas (TODAS las unidades)
  * Mismo formato que el Excel de las 6:30 a. m.: hoja "Data" con las columnas
