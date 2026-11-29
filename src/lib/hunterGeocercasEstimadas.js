@@ -81,6 +81,26 @@ export function intervalosHunter(estimacion, incluirHipotesis = false) {
   }, []);
 }
 
+/** Recorta intervalos ya clasificados, sin inventar puntos en los límites. */
+export function recortarEstimacionHunter(estimacion, desde, hasta) {
+  if (!estimacion) return null;
+  const inicio = Date.parse(desde), fin = Date.parse(hasta);
+  if (!Number.isFinite(inicio) || !Number.isFinite(fin) || fin <= inicio) return null;
+  const recortar = (h) => {
+    const a = Math.max(inicio, Date.parse(h.inicio)), b = Math.min(fin, Date.parse(h.fin));
+    return Number.isFinite(a) && Number.isFinite(b) && b > a ? { ...h, inicio: new Date(a).toISOString(), fin: new Date(b).toISOString(), segundos: (b - a) / 1000 } : null;
+  };
+  const intervalos = (estimacion.intervalos || []).map(recortar).filter(Boolean);
+  const hipotesisApagado = (estimacion.hipotesisApagado || []).map(recortar).filter(Boolean);
+  const grupos = new Map();
+  for (const t of intervalos) {
+    const fila = grupos.get(t.geocerca_id) || { id: t.geocerca_id, geocerca: t.geocerca, apagado: 0, detenido: 0, ralenti: 0, movimiento: 0 };
+    fila[t.estado] += t.segundos;
+    grupos.set(t.geocerca_id, fila);
+  }
+  return { filas: [...grupos.values()], intervalos, hipotesisApagado, incierto: 0 };
+}
+
 /** Cobertura del periodo solicitado: nunca interpretar huecos como cero medido. */
 export function coberturaHunter(puntos, estimacion, desde, hasta, ahora = Date.now()) {
   const inicio = Date.parse(desde);
