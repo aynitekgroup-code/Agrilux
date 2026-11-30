@@ -20,6 +20,7 @@ export const GRUPOS = [
     ['zonar-geocercas', 'Estado por geocerca'],
   ] },
   { nombre: 'Otros', opciones: [
+    ['balance-maquinaria', 'Balance de maquinaria · 24 h'],
     ['reportes-vigia', 'Vigía de flota'],
     ['reportes-catalogo', 'Reportes del catálogo'],
   ] },

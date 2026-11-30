@@ -20,6 +20,7 @@ import FleetReports from '../../components/gestion/fleet/FleetReports';
 import HunterReports from '../../components/gestion/fleet/HunterTablaDiaria';
 import HunterActividad from '../../components/gestion/fleet/HunterActividad';
 import HunterVelocidades from '../../components/gestion/fleet/HunterVelocidades';
+import BalanceMaquinaria from '../../components/gestion/fleet/BalanceMaquinaria';
 import FleetKilometrosDiarios from '../../components/gestion/fleet/FleetKilometrosDiarios';
 import MenuReportes, { GRUPOS } from '../../components/gestion/fleet/MenuReportes';
 import HunterEstadoVivo from '../../components/gestion/fleet/HunterEstadoVivo';
@@ -564,6 +565,9 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
           </div>}
           </div>}
           {proveedorReportes === 'otros' && <>
+          {reporteActivo === 'balance-maquinaria' && <div id="balance-maquinaria" className="scroll-mt-24">
+            <BalanceMaquinaria empresaId={empresa_activa_id} />
+          </div>}
           {reporteActivo === 'reportes-vigia' && <div id="reportes-vigia" className="scroll-mt-24">
             <div className="rounded-xl border border-emerald-200 bg-white p-4">
               <h2 className="font-bold text-slate-900">Vigía de flota</h2>

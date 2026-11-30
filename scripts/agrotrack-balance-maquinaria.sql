@@ -1,0 +1,241 @@
+-- Balance de maquinaria para pagos: 24 h = ENCENDIDO + APAGADO + SIN SEÑAL.
+--
+-- Regla única (Zonar y Hunter):
+--   * ENCENDIDO = tramos con motor encendido (incluye detenido, ralentí y viaje).
+--   * APAGADO   = tramos con motor apagado.
+--   * SIN SEÑAL = todo lo no clasificado (huecos > umbral y bordes del día sin
+--                 reporte). Se calcula por diferencia para que la suma dé
+--                 EXACTAMENTE el tiempo transcurrido del rango.
+--
+-- No inventa posiciones ni prorratea: si no hay dato, es "sin señal".
+-- Requiere public.onboarding_es_miembro(uuid). Ejecutar en SQL Editor.
+
+-- ---------------------------------------------------------------------------
+-- 1) ZONAR (public.agrotrack_posiciones)
+-- ---------------------------------------------------------------------------
+create or replace function public.agrotrack_balance_maquinaria_flota(
+  p_empresa_id uuid,
+  p_desde      timestamptz,
+  p_hasta      timestamptz,
+  p_placa      text    default null,
+  p_umbral_seg integer default 600
+)
+returns table (
+  placa text, unidad text, puntos bigint,
+  encendido_seg bigint, apagado_seg bigint, sin_senal_seg bigint, total_seg bigint,
+  cobertura_pct numeric, huecos jsonb
+)
+language sql
+stable
+security definer
+set search_path = public, pg_catalog, pg_temp
+as $$
+  with params as (
+    select p_desde as ini, least(p_hasta, now()) as fin,
+           greatest(coalesce(p_umbral_seg, 600), 60) as umbral
+  ),
+  rango as (
+    select ini, fin, umbral,
+           greatest(0, floor(extract(epoch from (fin - ini)))::bigint) as total
+    from params
+  ),
+  base as (
+    select x.placa, max(x.unidad) as unidad
+    from (
+      select v.placa, coalesce(v.modelo, v.tipo, v.placa) as unidad
+      from public.agrotrack_vehiculos v
+      where (select public.onboarding_es_miembro(p_empresa_id))
+        and v.empresa_id = p_empresa_id
+        and (p_placa is null or v.placa = p_placa)
+      union
+      select p.placa, p.unidad
+      from public.agrotrack_posiciones p, rango r
+      where p.empresa_id = p_empresa_id
+        and p.fecha >= r.ini - interval '30 minutes'
+        and p.fecha <= r.fin
+        and (p_placa is null or p.placa = p_placa)
+    ) x
+    group by x.placa
+  ),
+  pos as (
+    select p.placa, p.fecha, p.evento, p.id,
+           lag(p.fecha) over (partition by p.placa order by p.fecha, p.id) as prev
+    from public.agrotrack_posiciones p, rango r
+    where p.empresa_id = p_empresa_id
+      and p.fecha >= r.ini - interval '30 minutes'
+      and p.fecha <= r.fin
+      and (p_placa is null or p.placa = p_placa)
+  ),
+  marcado as (
+    select pos.*, r.ini, r.fin, r.umbral,
+           (lower(coalesce(pos.evento, '')) like '%apagad%'
+             or lower(coalesce(pos.evento, '')) like '%estacionad%') as apagado
+    from pos cross join rango r
+  ),
+  tramos as (
+    select
+      m.placa, m.fecha, m.prev, m.ini, m.fin, m.umbral, m.apagado,
+      case
+        when m.prev is null then null
+        when extract(epoch from (m.fecha - m.prev)) > m.umbral then null
+        else greatest(0, floor(extract(epoch from (
+          least(m.fecha, m.fin) - greatest(m.prev, m.ini)
+        )))::bigint)
+      end as dt
+    from marcado m
+  ),
+  agg as (
+    select t.placa, count(*) as puntos,
+           coalesce(sum(t.dt) filter (where not t.apagado), 0)::bigint as encendido,
+           coalesce(sum(t.dt) filter (where t.apagado), 0)::bigint as apagado
+    from tramos t
+    group by t.placa
+  ),
+  huecos as (
+    select t.placa,
+           jsonb_agg(
+             jsonb_build_object(
+               'desde', greatest(t.prev, t.ini),
+               'hasta', least(t.fecha, t.fin),
+               'segundos', greatest(0, floor(extract(epoch from (
+                 least(t.fecha, t.fin) - greatest(t.prev, t.ini)
+               )))::bigint)
+             )
+             order by t.fecha
+           ) filter (
+             where t.prev is not null
+               and extract(epoch from (t.fecha - t.prev)) > t.umbral
+           ) as huecos
+    from tramos t
+    group by t.placa
+  )
+  select
+    b.placa,
+    coalesce(b.unidad, b.placa) as unidad,
+    coalesce(a.puntos, 0) as puntos,
+    coalesce(a.encendido, 0) as encendido_seg,
+    coalesce(a.apagado, 0) as apagado_seg,
+    greatest(0, r.total - coalesce(a.encendido, 0) - coalesce(a.apagado, 0))::bigint as sin_senal_seg,
+    r.total as total_seg,
+    case when r.total > 0
+      then round(100.0 * (coalesce(a.encendido, 0) + coalesce(a.apagado, 0)) / r.total, 1)
+      else 0 end as cobertura_pct,
+    coalesce(h.huecos, '[]'::jsonb) as huecos
+  from base b
+  cross join rango r
+  left join agg a on a.placa = b.placa
+  left join huecos h on h.placa = b.placa
+  order by b.placa;
+$$;
+
+revoke all on function public.agrotrack_balance_maquinaria_flota(uuid, timestamptz, timestamptz, text, integer) from public, anon, authenticated;
+grant execute on function public.agrotrack_balance_maquinaria_flota(uuid, timestamptz, timestamptz, text, integer) to authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- 2) HUNTER (public.agrotrack_hunter_posiciones)
+-- ---------------------------------------------------------------------------
+create or replace function public.agrotrack_balance_maquinaria_hunter(
+  p_empresa_id uuid,
+  p_desde      timestamptz,
+  p_hasta      timestamptz,
+  p_equipo     text    default null,
+  p_umbral_seg integer default 600
+)
+returns table (
+  placa text, unidad text, puntos bigint,
+  encendido_seg bigint, apagado_seg bigint, sin_senal_seg bigint, total_seg bigint,
+  cobertura_pct numeric, huecos jsonb
+)
+language sql
+stable
+security definer
+set search_path = public, pg_catalog, pg_temp
+as $$
+  with params as (
+    select p_desde as ini, least(p_hasta, now()) as fin,
+           greatest(coalesce(p_umbral_seg, 600), 60) as umbral
+  ),
+  rango as (
+    select ini, fin, umbral,
+           greatest(0, floor(extract(epoch from (fin - ini)))::bigint) as total
+    from params
+  ),
+  base as (
+    select v.equipo_id as placa, v.unidad
+    from public.agrotrack_hunter_estado_vivo v
+    where (select public.onboarding_es_miembro(p_empresa_id))
+      and v.empresa_id = p_empresa_id
+      and (p_equipo is null or v.equipo_id = p_equipo)
+  ),
+  pos as (
+    select p.equipo_id as placa, p.fecha, p.ignicion,
+           lag(p.fecha) over (partition by p.equipo_id order by p.fecha) as prev
+    from public.agrotrack_hunter_posiciones p, rango r
+    where p.empresa_id = p_empresa_id
+      and p.fecha >= r.ini - interval '30 minutes'
+      and p.fecha <= r.fin
+      and (p_equipo is null or p.equipo_id = p_equipo)
+  ),
+  marcado as (
+    select pos.*, r.ini, r.fin, r.umbral from pos cross join rango r
+  ),
+  tramos as (
+    select
+      m.placa, m.fecha, m.prev, m.ini, m.fin, m.umbral, m.ignicion,
+      case
+        when m.prev is null then null
+        when extract(epoch from (m.fecha - m.prev)) > m.umbral then null
+        else greatest(0, floor(extract(epoch from (
+          least(m.fecha, m.fin) - greatest(m.prev, m.ini)
+        )))::bigint)
+      end as dt
+    from marcado m
+  ),
+  agg as (
+    select t.placa, count(*) as puntos,
+           coalesce(sum(t.dt) filter (where t.ignicion is true), 0)::bigint as encendido,
+           coalesce(sum(t.dt) filter (where t.ignicion is false), 0)::bigint as apagado
+    from tramos t
+    group by t.placa
+  ),
+  huecos as (
+    select t.placa,
+           jsonb_agg(
+             jsonb_build_object(
+               'desde', greatest(t.prev, t.ini),
+               'hasta', least(t.fecha, t.fin),
+               'segundos', greatest(0, floor(extract(epoch from (
+                 least(t.fecha, t.fin) - greatest(t.prev, t.ini)
+               )))::bigint)
+             )
+             order by t.fecha
+           ) filter (
+             where t.prev is not null
+               and extract(epoch from (t.fecha - t.prev)) > t.umbral
+           ) as huecos
+    from tramos t
+    group by t.placa
+  )
+  select
+    b.placa,
+    coalesce(b.unidad, b.placa) as unidad,
+    coalesce(a.puntos, 0) as puntos,
+    coalesce(a.encendido, 0) as encendido_seg,
+    coalesce(a.apagado, 0) as apagado_seg,
+    greatest(0, r.total - coalesce(a.encendido, 0) - coalesce(a.apagado, 0))::bigint as sin_senal_seg,
+    r.total as total_seg,
+    case when r.total > 0
+      then round(100.0 * (coalesce(a.encendido, 0) + coalesce(a.apagado, 0)) / r.total, 1)
+      else 0 end as cobertura_pct,
+    coalesce(h.huecos, '[]'::jsonb) as huecos
+  from base b
+  cross join rango r
+  left join agg a on a.placa = b.placa
+  left join huecos h on h.placa = b.placa
+  order by b.placa;
+$$;
+
+revoke all on function public.agrotrack_balance_maquinaria_hunter(uuid, timestamptz, timestamptz, text, integer) from public, anon, authenticated;
+grant execute on function public.agrotrack_balance_maquinaria_hunter(uuid, timestamptz, timestamptz, text, integer) to authenticated, service_role;
+
+notify pgrst, 'reload schema';

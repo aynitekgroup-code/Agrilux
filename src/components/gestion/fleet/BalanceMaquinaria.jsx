@@ -1,0 +1,144 @@
+import React, { useMemo, useState } from 'react';
+import { Scale, Loader2, FileSpreadsheet, AlertTriangle, Clock } from 'lucide-react';
+import { hoyLima } from './reportesComunes';
+import { leerBalanceMaquinaria, UMBRAL_SIN_SENAL_DEFECTO } from '../../../lib/balanceMaquinaria';
+import { formatearDuracion } from '../../../lib/duracionReporte';
+
+const fmt = (seg) => formatearDuracion(seg);
+
+/**
+ * Balance de maquinaria para pagos (Zonar y Hunter 360):
+ * 24 h = ENCENDIDO + APAGADO + SIN SEÑAL, por unidad y día.
+ * La suma está garantizada por la RPC (sin señal = tiempo transcurrido - clasificado).
+ */
+export default function BalanceMaquinaria({ empresaId }) {
+  const [fuente, setFuente] = useState('zonar');
+  const [dia, setDia] = useState(hoyLima);
+  const [umbral, setUmbral] = useState(UMBRAL_SIN_SENAL_DEFECTO);
+  const [estado, setEstado] = useState('inactivo');
+  const [filas, setFilas] = useState([]);
+  const [error, setError] = useState('');
+  const [exportError, setExportError] = useState('');
+  const [abierto, setAbierto] = useState('');
+
+  const ejecutar = async () => {
+    if (!empresaId || !dia) return;
+    setEstado('cargando'); setError(''); setFilas([]);
+    try {
+      const resultado = await leerBalanceMaquinaria(empresaId, {
+        fuente, dia, umbral: Number(umbral) || UMBRAL_SIN_SENAL_DEFECTO,
+      });
+      setFilas(resultado);
+      setEstado(resultado.length ? 'ok' : 'vacio');
+    } catch (e) {
+      setError(e?.message || 'No se pudo calcular el balance.');
+      setEstado('error');
+    }
+  };
+
+  const totales = useMemo(() => filas.reduce((acc, f) => ({
+    encendido: acc.encendido + f.encendido_seg,
+    apagado: acc.apagado + f.apagado_seg,
+    sinSenal: acc.sinSenal + f.sin_senal_seg,
+    unidades: acc.unidades + 1,
+    noCuadra: acc.noCuadra + (f.cuadra ? 0 : 1),
+  }), { encendido: 0, apagado: 0, sinSenal: 0, unidades: 0, noCuadra: 0 }), [filas]);
+
+  const descargarExcel = async () => {
+    setExportError('');
+    try {
+      const { exportarTablaExcel } = await import('../../../lib/exportExcelReportes');
+      const planas = filas.map((f) => ({
+        Unidad: f.unidad, Identificador: f.placa,
+        Encendido: fmt(f.encendido_seg), Apagado: fmt(f.apagado_seg), 'Sin señal': fmt(f.sin_senal_seg),
+        Total: fmt(f.total_seg), 'Cobertura (%)': f.cobertura_pct,
+        'Huecos sin señal': f.huecos.length,
+        Cuadra: f.cuadra ? 'Sí' : 'No',
+      }));
+      exportarTablaExcel(`Agrilux_Balance_Maquinaria_${fuente}`, planas, {
+        columnas: [['Unidad', 'Unidad'], ['Identificador', 'Identificador'], ['Encendido', 'Encendido'],
+          ['Apagado', 'Apagado'], ['Sin señal', 'Sin señal'], ['Total', 'Total'], ['Cobertura (%)', 'Cobertura (%)'],
+          ['Huecos sin señal', 'Huecos sin señal'], ['Cuadra', 'Cuadra']],
+        modelo: 'Balance de maquinaria 24 h (encendido + apagado + sin señal)',
+        criterio: [
+          { Concepto: 'Fuente', Detalle: fuente === 'hunter' ? 'Hunter 360' : 'Zonar' },
+          { Concepto: 'Día', Detalle: dia },
+          { Concepto: 'Umbral sin señal', Detalle: `${umbral} s` },
+          { Concepto: 'Regla', Detalle: 'Encendido + Apagado + Sin señal = tiempo transcurrido del día (24 h en un día pasado).' },
+        ],
+      });
+    } catch (e) {
+      setExportError(e?.message || 'No se pudo generar el Excel.');
+    }
+  };
+
+  const noCuadra = filas.filter((f) => !f.cuadra);
+
+  return <section className="space-y-4 rounded-xl border border-emerald-200 bg-white p-4">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 className="text-lg font-bold text-slate-900">Balance de maquinaria · 24 horas <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs text-emerald-800">PAGOS</span></h2>
+        <p className="mt-1 text-sm text-slate-600">Encendido + apagado + sin señal = tiempo transcurrido del día. Sin prorrateo: lo no clasificado es «sin señal».</p>
+      </div>
+      <button type="button" onClick={descargarExcel} disabled={!filas.length} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700 px-3 py-2 text-sm font-semibold text-forest disabled:opacity-40">
+        <FileSpreadsheet size={15} /> Descargar Excel
+      </button>
+    </div>
+
+    <div className="flex flex-wrap items-end gap-3 text-sm">
+      <label className="font-semibold text-slate-700">Fuente
+        <select value={fuente} onChange={(e) => setFuente(e.target.value)} className="mt-1 block rounded-lg border border-slate-300 px-3 py-2 font-normal">
+          <option value="zonar">Zonar</option>
+          <option value="hunter">Hunter 360</option>
+        </select>
+      </label>
+      <label className="font-semibold text-slate-700">Día<input type="date" max={hoyLima()} value={dia} onChange={(e) => setDia(e.target.value)} className="mt-1 block rounded-lg border border-slate-300 px-3 py-2 font-normal" /></label>
+      <label className="font-semibold text-slate-700">Umbral sin señal (s)<input type="number" min={60} max={3600} value={umbral} onChange={(e) => setUmbral(e.target.value)} className="mt-1 block w-32 rounded-lg border border-slate-300 px-3 py-2 font-normal" /></label>
+      <button type="button" onClick={ejecutar} disabled={estado === 'cargando' || !dia} className="rounded-lg bg-emerald-800 px-3 py-2 font-semibold text-white disabled:opacity-40">
+        {estado === 'cargando' ? <Loader2 size={15} className="inline animate-spin" /> : <Scale size={15} className="inline" />} Calcular balance
+      </button>
+    </div>
+
+    {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+    {exportError ? <p role="alert" className="text-sm text-red-700">{exportError}</p> : null}
+    {noCuadra.length ? <p role="status" className="text-xs text-amber-800"><AlertTriangle size={12} className="inline" /> {noCuadra.length} unidades no cuadran exactamente 24 h; revisa el umbral.</p> : null}
+
+    {estado === 'ok' && filas.length ? <>
+      <p className="text-xs text-slate-600">{totales.unidades} unidades · <b className="text-emerald-700">Encendido {fmt(totales.encendido)}</b> · <b className="text-rose-700">Apagado {fmt(totales.apagado)}</b> · <b className="text-amber-700">Sin señal {fmt(totales.sinSenal)}</b>{totales.noCuadra ? ` · ${totales.noCuadra} no cuadran` : ' · todas cuadran 24 h'}</p>
+      <div className="overflow-auto rounded-lg border border-slate-200">
+        <table className="w-full min-w-[820px] text-left text-xs">
+          <thead className="sticky top-0 bg-emerald-50 text-[11px] uppercase tracking-wide text-emerald-900">
+            <tr>{['Unidad', 'Encendido', 'Apagado', 'Sin señal', 'Total', 'Cobertura', 'Huecos'].map((h) => <th key={h} className="border-b px-3 py-2">{h}</th>)}</tr>
+          </thead>
+          <tbody>{filas.map((f) => <React.Fragment key={f.placa}>
+            <tr className="border-b border-slate-100 hover:bg-emerald-50/50">
+              <td className="px-3 py-2 font-semibold text-slate-900">{f.unidad || f.placa}</td>
+              <td className="px-3 py-2 tabular-nums text-emerald-700">{fmt(f.encendido_seg)}</td>
+              <td className="px-3 py-2 tabular-nums text-rose-700">{fmt(f.apagado_seg)}</td>
+              <td className="px-3 py-2 tabular-nums text-amber-700">{fmt(f.sin_senal_seg)}</td>
+              <td className="px-3 py-2 tabular-nums font-semibold">{fmt(f.total_seg)}</td>
+              <td className="px-3 py-2 tabular-nums">{f.cobertura_pct} %</td>
+              <td className="px-3 py-2">
+                <span className="inline-flex items-center gap-1 text-slate-500"><Clock size={11} /> {f.huecos.length}</span>
+                {f.huecos.length ? <button type="button" onClick={() => setAbierto(abierto === f.placa ? '' : f.placa)} className="ml-2 underline">Ver</button> : null}
+              </td>
+            </tr>
+            {abierto === f.placa ? <tr><td colSpan={7} className="bg-slate-50 px-3 py-2">
+              <table className="w-full text-left text-[11px]">
+                <thead><tr>{['Desde', 'Hasta', 'Duración'].map((h) => <th key={h} className="px-2 py-1">{h}</th>)}</tr></thead>
+                <tbody>{f.huecos.map((h, i) => <tr key={`${h.desde}-${i}`} className="border-t">
+                  <td className="px-2 py-1">{new Date(h.desde).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'medium' })}</td>
+                  <td className="px-2 py-1">{new Date(h.hasta).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'medium' })}</td>
+                  <td className="px-2 py-1">{fmt(h.segundos)}</td>
+                </tr>)}</tbody>
+              </table>
+            </td></tr> : null}
+          </React.Fragment>)}</tbody>
+        </table>
+      </div>
+    </> : null}
+
+    {estado === 'vacio' ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Sin unidades para esta fuente y día.</p> : null}
+    {estado === 'inactivo' ? <p className="text-xs text-slate-500">Elige fuente y día, ajusta el umbral y pulsa «Calcular balance».</p> : null}
+  </section>;
+}
