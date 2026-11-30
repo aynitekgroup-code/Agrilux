@@ -21,7 +21,25 @@ export default function HunterActividad({ empresaId }) {
       .then(({ data, error: e }) => {
         if (!activo) return;
         if (e) { setError(e.code === 'PGRST202' || /schema cache|could not find/i.test(e.message || '') ? 'Falta la consulta de Hunter. Ejecuta scripts/agrotrack-hunter-reportes.sql en Supabase.' : e.message); setEstado('error'); return; }
-        setFilas(data || []); setEstado('listo');
+        if (data && data.length) { setFilas(data); setEstado('listo'); return; }
+        // Respaldo: `agrotrack_hunter_reportes` aún no se llena; se usa el
+        // balance del día (encendido/apagado) para no dejar el reporte vacío.
+        supabase.rpc('agrotrack_balance_maquinaria_hunter', {
+          p_empresa_id: empresaId, p_desde: `${desde}:00-05:00`, p_hasta: `${hasta}:59-05:00`,
+        }).then(({ data: bal, error: e2 }) => {
+          if (!activo) return;
+          if (e2) { setFilas([]); setEstado('listo'); return; }
+          const hms = (s) => `${Math.floor(s/3600)}h ${String(Math.floor(s%3600/60)).padStart(2,'0')}m`;
+          setFilas((bal || []).map((b) => ({
+            equipo_id: b.placa, unidad: b.unidad, desde: `${desde}:00-05:00`, hasta: `${hasta}:59-05:00`,
+            resumen: {
+              movimiento: hms(b.encendido_seg), detenido: hms(b.apagado_seg),
+              total: hms(b.encendido_seg + b.apagado_seg),
+            },
+            _respaldo: true,
+          })));
+          setEstado('listo');
+        });
       }).catch((e) => { if (activo) { setError(e.message || 'No se pudo consultar Hunter.'); setEstado('error'); } });
     return () => { activo = false; };
   }, [empresaId, desde, hasta, pagina, intento]);

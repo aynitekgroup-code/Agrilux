@@ -60,6 +60,9 @@ const TONOS = {
   'Encendido / detenido': 'bg-orange-50 text-orange-700 border-orange-200',
   'Apagado': 'bg-slate-100 text-slate-600 border-slate-200',
   'Sin reporte reciente': 'bg-rose-50 text-rose-700 border-rose-200',
+  'Sin reportar': 'bg-amber-50 text-amber-800 border-amber-300',
+  'Inactiva': 'bg-slate-100 text-slate-600 border-slate-300',
+  'Sin reporte': 'bg-slate-50 text-slate-500 border-slate-200',
   'Desconocido': 'bg-slate-50 text-slate-500 border-slate-200',
   [FUERA]: 'bg-rose-50 text-rose-700 border-rose-300',
 };
@@ -71,6 +74,9 @@ const CUENTAS = {
   'Encendido / detenido': 'Detenidas',
   'Apagado': 'Apagado',
   'Sin reporte reciente': 'Sin conexión',
+  'Sin reportar': 'Sin reportar',
+  'Inactiva': 'Inactivas',
+  'Sin reporte': 'Sin reporte',
   'Desconocido': 'Desconocidas',
   [FUERA]: 'Fuera del rango',
 };

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Clock, FileSpreadsheet, RotateCw } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 import { calcularSinReportar } from '../../../lib/agrotrackReporteFilas';
+import { situacionReporteHunter } from '../../../lib/hunterEstado';
 import { formatearFechaHora } from '../../../lib/agrotrackFlota';
 
 /**
@@ -85,10 +86,20 @@ export default function HunterSinReportar({ empresaId }) {
     () => calcularSinReportar(filas, ahora, ventana),
     [filas, ahora, ventana],
   );
+  // «Inactiva» = más de 30 días sin una sola posición: no es un fallo de hoy.
+  const inactivas = useMemo(
+    () => calculadas.filter((f) => situacionReporteHunter(f.fecha, ahora).codigo === 'inactiva'),
+    [calculadas, ahora],
+  );
+  const sinReportar = useMemo(
+    () => calculadas.filter((f) => situacionReporteHunter(f.fecha, ahora).codigo !== 'inactiva'),
+    [calculadas, ahora],
+  );
   const conteos = useMemo(() => ({
-    sinReportar: calculadas.length,
+    sinReportar: sinReportar.length,
+    inactivas: inactivas.length,
     reportando: filas.length - calculadas.length,
-  }), [calculadas, filas]);
+  }), [sinReportar, inactivas, calculadas, filas]);
 
   const aplicarVentana = () => {
     const n = Number(ventanaDraft);
@@ -102,7 +113,7 @@ export default function HunterSinReportar({ empresaId }) {
     setDescargaError('');
     try {
       const { exportarSinReportarHunterExcel } = await import('../../../lib/exportExcelReportes');
-      exportarSinReportarHunterExcel(calculadas, { ventanaHoras: ventana, generado: generadoEn || ahora });
+      exportarSinReportarHunterExcel(sinReportar, { ventanaHoras: ventana, generado: generadoEn || ahora });
     } catch (e) { setDescargaError(e?.message || 'No se pudo generar el archivo de Excel.'); }
   };
 
@@ -144,7 +155,7 @@ export default function HunterSinReportar({ empresaId }) {
         <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase tracking-wide text-slate-400 shadow-sm">
           <tr className="border-b border-slate-100">{COLUMNAS.map((c) => <th key={c} scope="col" className="whitespace-nowrap px-3 py-2.5 font-bold">{c}</th>)}</tr>
         </thead>
-        <tbody>{calculadas.map((f) => <tr key={f.equipo_id} className="border-b border-slate-50 hover:bg-slate-50/60">
+        <tbody>{[...sinReportar, ...inactivas].map((f) => <tr key={f.equipo_id} className="border-b border-slate-50 hover:bg-slate-50/60">
           <td className="whitespace-nowrap px-3 py-2 font-bold text-slate-800">{f.unidad || f.equipo_id}</td>
           <td className="whitespace-nowrap px-3 py-2 text-slate-600">{f.area_operativa || '—'}</td>
           <td className="whitespace-nowrap px-3 py-2 text-slate-600">{f.geocerca || '—'}</td>
@@ -152,9 +163,11 @@ export default function HunterSinReportar({ empresaId }) {
           <td className="whitespace-nowrap px-3 py-2 text-slate-600">{f.fecha ? formatearFechaHora(f.fecha) : 'sin reporte'}</td>
           <td className="max-w-[280px] truncate px-3 py-2 text-slate-500" title={f.direccion || ''}>{f.direccion || '—'}</td>
           <td className="whitespace-nowrap px-3 py-2 text-slate-600">No disponible</td>
-          <td className="whitespace-nowrap px-3 py-2 text-right"><span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700" title={`Sin reportar: excede la ventana de ${ventana} h`}><span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true" />{f.transcurrido}</span></td>
+          <td className="whitespace-nowrap px-3 py-2 text-right">{(() => { const s = situacionReporteHunter(f.fecha, ahora); return s.codigo === 'inactiva'
+            ? <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600" title={`Sin reportar desde hace ${Math.round(s.horas/24)} días (${f.fecha})`}><span className="h-1.5 w-1.5 rounded-full bg-slate-400" aria-hidden="true" />Inactiva · {Math.round(s.horas/24)} d</span>
+            : <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700" title={`Sin reportar: excede la ventana de ${ventana} h`}><span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true" />{f.transcurrido}</span>; })()}</td>
         </tr>)}</tbody>
-        <tfoot><tr className="bg-slate-50 font-bold text-slate-700"><td className="px-3 py-2.5" colSpan={4}>{calculadas.length} unidad{calculadas.length === 1 ? '' : 'es'} sin reportar · ventana de {ventana} h</td><td className="px-3 py-2.5" colSpan={4}><span className="text-[10px] font-normal text-slate-500">Sin reportar: <b className="font-bold text-red-600">{conteos.sinReportar}</b> · Reportando: <b className="font-bold text-emerald-700">{conteos.reportando}</b> · Total: {filas.length}</span></td></tr></tfoot>
+        <tfoot><tr className="bg-slate-50 font-bold text-slate-700"><td className="px-3 py-2.5" colSpan={4}>{sinReportar.length} unidad{sinReportar.length === 1 ? '' : 'es'} sin reportar · {inactivas.length} inactiva{inactivas.length === 1 ? '' : 's'} · ventana de {ventana} h</td><td className="px-3 py-2.5" colSpan={4}><span className="text-[10px] font-normal text-slate-500">Sin reportar: <b className="font-bold text-red-600">{conteos.sinReportar}</b> · Inactivas: <b className="font-bold text-slate-600">{conteos.inactivas}</b> · Reportando: <b className="font-bold text-emerald-700">{conteos.reportando}</b> · Total: {filas.length}</span></td></tr></tfoot>
       </table>
     </div>}
     {filas.length > 0 && !calculadas.length && <p className="p-5 text-sm text-slate-500">Todas las unidades reportaron dentro de la ventana de {ventana} h.</p>}

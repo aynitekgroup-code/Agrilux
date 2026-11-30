@@ -19,5 +19,5 @@ test('distingue apagado, datos incompletos y reportes antiguos', () => {
   }
   assert.equal(estadoHunter({ ...fila, ignicion: null }, ahora), 'Desconocido');
   assert.equal(estadoHunter({ ...fila, fecha: '2026-11-25T11:29:59Z' }, ahora), 'Sin reporte reciente');
-  assert.equal(estadoHunter({ ...fila, fecha: null }, ahora), 'Sin reporte reciente');
+  assert.equal(estadoHunter({ ...fila, fecha: null }, ahora), 'Sin reporte');
 });

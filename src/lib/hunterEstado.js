@@ -2,6 +2,28 @@
  *  Hunter guarda las 80 unidades de una sola vez y corre cada pocos minutos. */
 export const MINUTOS_LATIDO_HUNTER = 15;
 
+/** Días sin reportar a partir de los cuales la unidad se considera inactiva
+ *  (no un fallo puntual): más de un mes sin una sola posición. */
+export const DIAS_INACTIVA_HUNTER = 30;
+
+/**
+ * Situación de la última posición de una unidad, para distinguir
+ * «sin reporte reciente» (poco) de «sin reportar» (24 h) e «inactiva» (>30 d).
+ * @param {string|null} fecha  fecha de la última posición (ISO)
+ * @param {Date} ahora
+ * @returns {{codigo: string, etiqueta: string, horas: number|null}}
+ */
+export function situacionReporteHunter(fecha, ahora = new Date()) {
+  const t = Date.parse(fecha || '');
+  if (!Number.isFinite(t)) return { codigo: 'sin-datos', etiqueta: 'Sin reporte', horas: null };
+  const tAhora = ahora instanceof Date ? ahora.getTime() : Number(ahora);
+  const horas = Math.max(0, (tAhora - t) / 3600000);
+  if (horas * 60 <= 30) return { codigo: 'reciente', etiqueta: 'Reportando', horas };
+  if (horas <= 24) return { codigo: 'sin-reporte-reciente', etiqueta: 'Sin reporte reciente', horas };
+  if (horas <= DIAS_INACTIVA_HUNTER * 24) return { codigo: 'sin-reportar', etiqueta: 'Sin reportar', horas };
+  return { codigo: 'inactiva', etiqueta: 'Inactiva', horas };
+}
+
 /**
  * Frescura de la lectura Hunter (max(actualizado_en)), con el mismo formato
  * del reporte de Zonar. NO usa describirLatido: ese mensaje habla del agente
@@ -20,8 +42,11 @@ export function describirLatidoHunter(ultimaSincronizacion, ahora = new Date()) 
 
 /** Clasificación orientativa de la última posición, no del trabajo efectivo. */
 export function estadoHunter(f, ahora) {
-  const edad = ahora - Date.parse(f.fecha);
-  if (!Number.isFinite(edad) || edad < -300000 || edad > 30 * 60000) return 'Sin reporte reciente';
+  const situacion = situacionReporteHunter(f?.fecha, ahora);
+  if (situacion.codigo === 'sin-reporte-reciente') return 'Sin reporte reciente';
+  if (situacion.codigo === 'sin-reportar' || situacion.codigo === 'inactiva' || situacion.codigo === 'sin-datos') {
+    return situacion.etiqueta === 'Inactiva' ? 'Inactiva' : situacion.etiqueta === 'Sin reporte' ? 'Sin reporte' : 'Sin reportar';
+  }
   if (f.ignicion === false) return 'Apagado';
   if (f.ignicion !== true || f.velocidad_kmh == null || String(f.velocidad_kmh).trim() === '') return 'Desconocido';
   const velocidad = Number(f.velocidad_kmh);
