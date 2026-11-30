@@ -52,7 +52,7 @@ export async function leerVisitasHunterDia(empresaId, { desdeDia, hastaDia, onPr
       if (indice >= total) return;
       const { dia, unidad } = tareas[indice];
       try {
-        const { data, error } = await supabase.functions.invoke('hunter-recorrido', { body: { equipo: unidad.equipo_id, dia } });
+        const { data, error } = await supabase.functions.invoke('hunter-recorrido', { body: { equipo: unidad.equipo_id, dia, soloPuntos: true } });
         if (error) throw error;
         const recorrido = prepararRecorrido(data);
         const ahora = Date.now();

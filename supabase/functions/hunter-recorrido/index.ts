@@ -20,11 +20,11 @@ Deno.serve(async (req) => {
     if (errAuth || !identidad.user) return json({ error: 'Sesión inválida.' }, 401);
     const { data: miembro, error: errMiembro } = await cliente.rpc('onboarding_es_miembro', { p_empresa_id: empresa });
     if (errMiembro || miembro !== true) return json({ error: 'Sin acceso a esta empresa.' }, 403);
-    const { equipo, dia } = await req.json();
+    const { equipo, dia, soloPuntos } = await req.json();
     if (!/^\d{1,24}$/.test(String(equipo || '')) || !/^\d{4}-\d{2}-\d{2}$/.test(String(dia || ''))) return json({ error: 'Equipo o fecha inválidos.' }, 400);
     const { data: unidad, error: errUnidad } = await cliente.from('agrotrack_hunter_estado_vivo').select('equipo_id').eq('empresa_id', empresa).eq('equipo_id', String(equipo)).maybeSingle();
     if (errUnidad || !unidad) return json({ error: 'Equipo no disponible para esta empresa.' }, 403);
-    const captura = await leerRecorridoHunter(usuario, password, { equipo: String(equipo), dia });
+    const captura = await leerRecorridoHunter(usuario, password, { equipo: String(equipo), dia }, undefined, { soloPuntos: soloPuntos === true });
     return json(captura);
   } catch (e) {
     console.error('Error al consultar recorrido Hunter:', e?.codigo || 'desconocido');

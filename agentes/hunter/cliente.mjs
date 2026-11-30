@@ -62,7 +62,7 @@ export async function leerEstadoHunter(usuario, password, fetchFn = fetch) {
 }
 
 // Lectura del recorrido observado en el portal Hunter; no escribe en Agrilux.
-export async function leerRecorridoHunter(usuario, password, { equipo, dia }, fetchFn = fetch) {
+export async function leerRecorridoHunter(usuario, password, { equipo, dia }, fetchFn = fetch, { soloPuntos = false } = {}) {
   const fechaMs = Date.parse(`${dia}T00:00:00Z`);
   if (!/^\d+$/.test(String(equipo || '')) || !/^\d{4}-\d{2}-\d{2}$/.test(dia || '') || !Number.isFinite(fechaMs) || new Date(fechaMs).toISOString().slice(0, 10) !== dia) {
     throw new Error('Equipo o fecha de recorrido inválidos.');
@@ -95,7 +95,11 @@ export async function leerRecorridoHunter(usuario, password, { equipo, dia }, fe
   }
   if (!recorrido) throw ultimoError;
   // El resumen agrupado es evidencia separada; nunca añadir sus paradas como GPS.
+  // `soloPuntos` evita esa segunda llamada cuando solo se necesita la traza
+  // (tabla de horas y mapa): la consulta tarda la mitad.
   let agrupado = null;
-  try { agrupado = await consultar(true); } catch { /* El recorrido sin agrupar sigue disponible. */ }
+  if (!soloPuntos) {
+    try { agrupado = await consultar(true); } catch { /* El recorrido sin agrupar sigue disponible. */ }
+  }
   return { fuente: 'hunter360', equipo: String(equipo), desde: `${dia}T00:00:00-05:00`, hasta: `${dia}T23:59:59-05:00`, recorrido, agrupado };
 }

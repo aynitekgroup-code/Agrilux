@@ -116,7 +116,7 @@ export async function cargarRecorridoHunter(empresaId, { equipo, desde, hasta })
   const dias = [...new Set([desde.slice(0, 10), hasta.slice(0, 10)])];
   const puntos = [];
   for (const dia of dias) {
-    const { data, error } = await supabase.functions.invoke('hunter-recorrido', { body: { equipo: String(equipo), dia } });
+    const { data, error } = await supabase.functions.invoke('hunter-recorrido', { body: { equipo: String(equipo), dia, soloPuntos: true } });
     if (error) continue;
     for (const p of data?.recorrido?.data || []) {
       const ms = Date.parse(`${p.fecha}T${p.hora}-05:00`);
