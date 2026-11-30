@@ -26,6 +26,18 @@ export default function BalanceMaquinaria({ empresaId }) {
     if (!empresaId || !dia) return;
     setEstado('cargando'); setError(''); setFilas([]);
     try {
+      // Hunter: primero se completa el día con el recorrido real (30 s por
+      // punto, incluidos los bufferizados); el histórico de 2 min es solo respaldo.
+      if (fuente === 'hunter') {
+        const { supabase } = await import('../../../lib/supabase');
+        // Por lotes de 25 unidades: cada punto del día pesa y el runtime tiene
+        // poca memoria. Se completa el día antes de calcular el balance.
+        for (let offset = 0; offset < 300; offset += 25) {
+          // eslint-disable-next-line no-await-in-loop
+          const { data } = await supabase.functions.invoke('hunter-sincra-dia', { body: { dia, offset, limite: 25 } });
+          if (!data || !data.unidades || data.unidades < 25) break;
+        }
+      }
       const resultado = await leerBalanceMaquinaria(empresaId, {
         fuente, dia, umbral: Number(umbral) || UMBRAL_SIN_SENAL_DEFECTO,
       });

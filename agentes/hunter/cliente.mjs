@@ -31,7 +31,7 @@ async function pedir(fetchFn, url, opciones = {}) {
   return respuesta;
 }
 
-async function iniciarSesion(usuario, password, fetchFn) {
+export async function iniciarSesion(usuario, password, fetchFn) {
   if (!usuario || !password) throw errorHunter('Faltan credenciales Hunter.', 'credenciales');
   let cookies = [];
   try {
@@ -63,11 +63,16 @@ export async function leerEstadoHunter(usuario, password, fetchFn = fetch) {
 
 // Lectura del recorrido observado en el portal Hunter; no escribe en Agrilux.
 export async function leerRecorridoHunter(usuario, password, { equipo, dia }, fetchFn = fetch, { soloPuntos = false } = {}) {
+  const cookies = await iniciarSesion(usuario, password, fetchFn);
+  return leerRecorridoConCookies(cookies, { equipo, dia }, fetchFn, { soloPuntos });
+}
+
+/** Igual que leerRecorridoHunter, pero reutiliza una sesión ya iniciada. */
+export async function leerRecorridoConCookies(cookies, { equipo, dia }, fetchFn = fetch, { soloPuntos = false } = {}) {
   const fechaMs = Date.parse(`${dia}T00:00:00Z`);
   if (!/^\d+$/.test(String(equipo || '')) || !/^\d{4}-\d{2}-\d{2}$/.test(dia || '') || !Number.isFinite(fechaMs) || new Date(fechaMs).toISOString().slice(0, 10) !== dia) {
     throw new Error('Equipo o fecha de recorrido inválidos.');
   }
-  const cookies = await iniciarSesion(usuario, password, fetchFn);
   const fecha = dia.replaceAll('-', '/');
   const body = new URLSearchParams({ IdVehiculos: String(equipo), FechaIni: fecha, HoraIni: '00:00:00', FechaFin: fecha, HoraFin: '23:59:59', Puntos: 'true', Orientacion: 'false', Paradas: 'true', CellID: 'false', Panicos: 'false', Ignicion: 'true', Lugar: 'false', TiempoMinParada: '600', PuntosDescartados: 'false', AllowCreateStops: 'allow', Optimizar: 'denied', calc_use_engine: '0', average_speed: '0', calc_fuel_cons: '0', nueva_vista_activos: 'true', ShowMarkers: '1', SensorForTravel: 'velocidad', SensorId: '71', 'eventosPermitidos[all]': 'all', 'alertasPermitidos[all]': 'all' });
   async function consultar(agrupar) {

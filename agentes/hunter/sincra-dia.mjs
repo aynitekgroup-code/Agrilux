@@ -1,0 +1,60 @@
+// Sincronización de un día de Hunter: pide el recorrido completo (puntos cada
+// ~30 s, incluidos los bufferizados) y lo acumula en el histórico propio.
+//
+// Clave: se inicia sesión UNA sola vez y se reutiliza para todas las unidades.
+// Iniciar sesión por unidad provoca bloqueos del portal (demasiados logins).
+
+import { iniciarSesion, leerRecorridoConCookies } from './cliente.mjs';
+// @ts-ignore — módulo JavaScript compartido con las pruebas Node.
+import { prepararRecorrido } from './parse-core.mjs';
+
+/** Día anterior en hora de Perú (para el cron de las 6:30). */
+export function diaAnteriorLima(ahora = new Date()) {
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' }).format(ahora);
+  return new Date(Date.parse(`${hoy}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
+}
+
+/**
+ * Sincroniza el día indicado para un lote de unidades.
+ * Devuelve { dia, unidades, offset, equipos, guardadas, fallos }.
+ */
+export async function sincronizarDiaHunter(sb, empresa, usuario, password, dia, { offset = 0, limite = 25 } = {}) {
+  const { data: unidades, error } = await sb
+    .from('agrotrack_hunter_estado_vivo')
+    .select('equipo_id,unidad')
+    .eq('empresa_id', empresa)
+    .order('equipo_id')
+    .range(offset, offset + limite - 1);
+  if (error) throw error;
+  const lista = unidades || [];
+  const cookies = await iniciarSesion(usuario, password);
+  let siguiente = 0;
+  let guardadas = 0;
+  let equipos = 0;
+  const fallos = [];
+  async function trabajador() {
+    while (siguiente < lista.length) {
+      const u = lista[siguiente++];
+      try {
+        const captura = await leerRecorridoConCookies(cookies, { equipo: String(u.equipo_id), dia }, undefined, { soloPuntos: true });
+        const recorrido = prepararRecorrido(captura);
+        const filas = recorrido.puntos.map((p) => ({
+          equipo_id: String(u.equipo_id), punto_id: p.punto_id, unidad: u.unidad || null,
+          fecha: p.fecha, latitud: p.latitud, longitud: p.longitud,
+          velocidad_kmh: p.velocidad_kmh, ignicion: p.ignicion,
+          direccion: p.direccion, grupo_id: p.clave_fuente || null,
+        }));
+        if (!filas.length) continue;
+        const { data, error: err } = await sb.rpc('agrotrack_hunter_guardar_posiciones', { p_empresa_id: empresa, p_unidades: filas });
+        if (err) throw err;
+        guardadas += Number(data || 0);
+        equipos += 1;
+      } catch {
+        fallos.push(String(u.equipo_id));
+      }
+    }
+  }
+  // 2 en paralelo: cada punto del día pesa y el runtime tiene poca memoria.
+  await Promise.all([trabajador(), trabajador()]);
+  return { dia, unidades: lista.length, offset, equipos, guardadas, fallos: fallos.length };
+}

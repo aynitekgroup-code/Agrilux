@@ -1,10 +1,8 @@
 // Re-consulta diaria del día anterior: recupera los puntos que el chip de Hunter
 // bufferizó y sincronizó después de la medianoche. Autenticada con x-cron-secret.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-// @ts-ignore — módulos JavaScript compartidos con las pruebas Node.
-import { leerRecorridoHunter } from '../../../agentes/hunter/cliente.mjs';
 // @ts-ignore
-import { prepararRecorrido } from '../../../agentes/hunter/parse-core.mjs';
+import { sincronizarDiaHunter, diaAnteriorLima } from '../../../agentes/hunter/sincra-dia.mjs';
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 
@@ -25,38 +23,22 @@ Deno.serve(async (req) => {
   const dia = diaAnteriorLima();
   try {
     const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-    const { data: unidades, error } = await sb.from('agrotrack_hunter_estado_vivo').select('equipo_id,unidad').eq('empresa_id', empresa).limit(1000);
-    if (error) throw error;
+    // El cron no tiene login de usuario: se procesan lotes de 25 unidades con
+    // una sola sesión de Hunter (evita bloqueos por exceso de logins).
     let guardadas = 0;
     let equipos = 0;
-    const fallos: string[] = [];
-    const lista = unidades || [];
-    let siguiente = 0;
-    async function trabajador() {
-      while (siguiente < lista.length) {
-        const u = lista[siguiente++];
-        try {
-          const captura = await leerRecorridoHunter(usuario, password, { equipo: String(u.equipo_id), dia }, undefined, { soloPuntos: true });
-          const recorrido = prepararRecorrido(captura);
-          const filas = recorrido.puntos.map((p) => ({
-            equipo_id: String(u.equipo_id), punto_id: p.punto_id, unidad: u.unidad || null,
-            fecha: p.fecha, latitud: p.latitud, longitud: p.longitud,
-            velocidad_kmh: p.velocidad_kmh, ignicion: p.ignicion,
-            direccion: p.direccion, grupo_id: p.clave_fuente || null,
-          }));
-          if (!filas.length) continue;
-          const { data, error: err } = await sb.rpc('agrotrack_hunter_guardar_posiciones', { p_empresa_id: empresa, p_unidades: filas });
-          if (err) throw err;
-          guardadas += Number(data || 0);
-          equipos += 1;
-        } catch {
-          fallos.push(String(u.equipo_id));
-        }
-      }
+    let unidades = 0;
+    let fallos = 0;
+    for (let offset = 0; offset < 200; offset += 25) {
+      // eslint-disable-next-line no-await-in-loop
+      const r = await sincronizarDiaHunter(sb, empresa, usuario, password, dia, { offset, limite: 25 });
+      guardadas += r.guardadas;
+      equipos += r.equipos;
+      unidades += r.unidades;
+      fallos += r.fallos;
+      if (r.unidades < 25) break;
     }
-    // 5 en paralelo: 80 unidades a ~4 s cada una caben en el timeout del cron.
-    await Promise.all([trabajador(), trabajador(), trabajador(), trabajador(), trabajador()]);
-    return json({ ok: true, dia, unidades: (unidades || []).length, equipos, guardadas, fallos: fallos.length });
+    return json({ ok: true, dia, unidades, equipos, guardadas, fallos });
   } catch {
     console.error('Hunter: fallo en la re-consulta diaria');
     return json({ ok: false, error: 'No se pudo recuperar el día anterior.' }, 502);
