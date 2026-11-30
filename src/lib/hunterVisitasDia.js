@@ -41,6 +41,7 @@ export async function leerVisitasHunterDia(empresaId, { desdeDia, hastaDia, onPr
   }
   const visitas = [];
   const errores = [];
+  let detalle = '';
   const total = tareas.length;
   let hechas = 0;
   let siguiente = 0;
@@ -62,8 +63,15 @@ export async function leerVisitasHunterDia(empresaId, { desdeDia, hastaDia, onPr
           unidad: unidad.unidad || '',
           area: areaPorEquipo.get(unidad.equipo_id) || '',
         }));
-      } catch {
+      } catch (e) {
         errores.push(`${unidad.unidad || unidad.equipo_id} (${dia})`);
+        if (!detalle) {
+          try {
+            const cuerpo = await e?.context?.json?.();
+            detalle = cuerpo?.codigo || cuerpo?.error || '';
+          } catch { /* el cuerpo no siempre está disponible */ }
+          if (!detalle) detalle = e?.message || '';
+        }
       }
       hechas += 1;
       if (!cancelado()) onProgreso(hechas, total, unidad.unidad || unidad.equipo_id || '');
@@ -74,7 +82,8 @@ export async function leerVisitasHunterDia(empresaId, { desdeDia, hastaDia, onPr
   // Si no se pudo consultar ni una unidad, el problema es de configuración
   // (función no desplegada, credenciales o sesión), no de datos.
   if (!visitas.length && errores.length && errores.length >= total) {
-    throw new Error('Todas las consultas a Hunter fallaron. Revisa que la Edge Function hunter-recorrido esté desplegada y que la sesión de Hunter siga vigente.');
+    const motivo = ({ timeout: 'Hunter no respondió a tiempo', login: 'Hunter rechazó el inicio de sesión', recorrido: 'Hunter rechazó la consulta del recorrido', proveedor: 'Hunter no está disponible', credenciales: 'faltan credenciales de Hunter' })[detalle] || detalle;
+    throw new Error(`Todas las consultas a Hunter fallaron${motivo ? ` (${motivo})` : ''}. Revisa que la Edge Function hunter-recorrido esté desplegada y que la sesión de Hunter siga vigente.`);
   }
   return { visitas, tabla: tablaDesdeVisitas(visitas), errores };
 }

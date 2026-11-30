@@ -26,8 +26,8 @@ Deno.serve(async (req) => {
     if (errUnidad || !unidad) return json({ error: 'Equipo no disponible para esta empresa.' }, 403);
     const captura = await leerRecorridoHunter(usuario, password, { equipo: String(equipo), dia });
     return json(captura);
-  } catch {
-    console.error('Error al consultar recorrido Hunter');
-    return json({ error: 'No se pudo consultar Hunter. Revisa la fecha o intenta nuevamente.' }, 502);
+  } catch (e) {
+    console.error('Error al consultar recorrido Hunter:', e?.codigo || 'desconocido');
+    return json({ error: 'No se pudo consultar Hunter. Revisa la fecha o intenta nuevamente.', codigo: e?.codigo || 'desconocido' }, 502);
   }
 });

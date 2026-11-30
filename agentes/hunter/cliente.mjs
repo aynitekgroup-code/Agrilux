@@ -14,25 +14,41 @@ function combinarCookies(anteriores, nuevas) {
   }
   return [...mapa.values()];
 }
+function errorHunter(mensaje, codigo) {
+  const e = new Error(mensaje);
+  e.codigo = codigo;
+  return e;
+}
 async function pedir(fetchFn, url, opciones = {}) {
-  const respuesta = await fetchFn(url, { ...opciones, redirect: 'manual', signal: AbortSignal.timeout(20000) });
-  if (respuesta.status >= 500) throw new Error('Hunter no está disponible.');
+  let respuesta;
+  try {
+    respuesta = await fetchFn(url, { ...opciones, redirect: 'manual', signal: AbortSignal.timeout(30000) });
+  } catch (e) {
+    if (e?.name === 'TimeoutError' || e?.name === 'AbortError') throw errorHunter('Hunter no respondió a tiempo.', 'timeout');
+    throw e;
+  }
+  if (respuesta.status >= 500) throw errorHunter('Hunter no está disponible.', 'proveedor');
   return respuesta;
 }
 
 async function iniciarSesion(usuario, password, fetchFn) {
-  if (!usuario || !password) throw new Error('Faltan credenciales Hunter.');
+  if (!usuario || !password) throw errorHunter('Faltan credenciales Hunter.', 'credenciales');
   let cookies = [];
-  const inicial = await pedir(fetchFn, `${BASE}/login`);
-  if (!inicial.ok) throw new Error('Hunter rechazó la página de inicio de sesión.');
-  cookies = combinarCookies(cookies, cookiesRespuesta(inicial));
-  const login = await pedir(fetchFn, `${BASE}/login`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: cookies.join('; ') },
-    body: new URLSearchParams({ nick: usuario, passwd: password }),
-  });
-  if (login.status >= 400) throw new Error('Hunter rechazó el inicio de sesión.');
-  cookies = combinarCookies(cookies, cookiesRespuesta(login));
-  return cookies;
+  try {
+    const inicial = await pedir(fetchFn, `${BASE}/login`);
+    if (!inicial.ok) throw errorHunter('Hunter rechazó la página de inicio de sesión.', 'login');
+    cookies = combinarCookies(cookies, cookiesRespuesta(inicial));
+    const login = await pedir(fetchFn, `${BASE}/login`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: cookies.join('; ') },
+      body: new URLSearchParams({ nick: usuario, passwd: password }),
+    });
+    if (login.status >= 400) throw errorHunter('Hunter rechazó el inicio de sesión.', 'login');
+    cookies = combinarCookies(cookies, cookiesRespuesta(login));
+    return cookies;
+  } catch (e) {
+    if (e?.codigo) throw e;
+    throw errorHunter(e?.message || 'Hunter rechazó el inicio de sesión.', 'login');
+  }
 }
 
 export async function leerEstadoHunter(usuario, password, fetchFn = fetch) {
@@ -58,14 +74,26 @@ export async function leerRecorridoHunter(usuario, password, { equipo, dia }, fe
     const parametros = new URLSearchParams(body);
     parametros.set('AllowCreateStops', agrupar ? 'allow' : 'denied');
     const respuesta = await pedir(fetchFn, `${BASE}/Recorridos/trazarRecorridos`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: cookies.join('; '), accept: 'application/json' }, body: parametros });
-    if (!respuesta.ok) throw new Error('Hunter rechazó la consulta del recorrido.');
+    if (!respuesta.ok) throw errorHunter('Hunter rechazó la consulta del recorrido.', 'recorrido');
     let datos;
-    try { datos = await respuesta.json(); } catch { throw new Error('Hunter no devolvió un recorrido JSON válido.'); }
+    try { datos = await respuesta.json(); } catch { throw errorHunter('Hunter no devolvió un recorrido JSON válido.', 'recorrido'); }
     const recorrido = datos?.[String(equipo)];
-    if (!recorrido || !Array.isArray(recorrido.data)) throw new Error('Hunter no devolvió el recorrido esperado para el equipo.');
+    if (!recorrido || !Array.isArray(recorrido.data)) throw errorHunter('Hunter no devolvió el recorrido esperado para el equipo.', 'recorrido');
     return recorrido;
   }
-  const recorrido = await consultar(false);
+  // Un reintento ante timeout o 5xx del proveedor: la consulta es de solo
+  // lectura y el portal a veces tarda más de 30 s desde el centro de datos.
+  let recorrido = null;
+  let ultimoError = null;
+  for (let intento = 0; intento < 2 && !recorrido; intento += 1) {
+    try {
+      recorrido = await consultar(false);
+    } catch (e) {
+      ultimoError = e?.codigo ? e : errorHunter(e?.message || 'Hunter rechazó la consulta del recorrido.', 'recorrido');
+      if (ultimoError.codigo !== 'timeout' && ultimoError.codigo !== 'proveedor') break;
+    }
+  }
+  if (!recorrido) throw ultimoError;
   // El resumen agrupado es evidencia separada; nunca añadir sus paradas como GPS.
   let agrupado = null;
   try { agrupado = await consultar(true); } catch { /* El recorrido sin agrupar sigue disponible. */ }
