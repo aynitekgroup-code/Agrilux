@@ -20,6 +20,7 @@ export default function BalanceMaquinaria({ empresaId }) {
   const [error, setError] = useState('');
   const [exportError, setExportError] = useState('');
   const [abierto, setAbierto] = useState('');
+  const [balance, setBalance] = useState(null);
 
   const ejecutar = async () => {
     if (!empresaId || !dia) return;

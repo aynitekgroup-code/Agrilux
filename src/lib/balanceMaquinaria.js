@@ -6,7 +6,7 @@ import { supabase } from './supabase';
  * huecos sin señal (desde, hasta, segundos).
  */
 
-export const UMBRAL_SIN_SENAL_DEFECTO = 600; // 10 minutos, como Zonar.
+export const UMBRAL_SIN_SENAL_DEFECTO = 1800; // 30 min: esta flota reporta cada 1–4 h cuando está apagada.
 
 export function balanceDesdeFila(fila) {
   const encendido = Number(fila?.encendido_seg || 0);

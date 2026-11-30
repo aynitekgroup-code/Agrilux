@@ -21,7 +21,7 @@ create or replace function public.agrotrack_balance_maquinaria_flota(
   p_desde      timestamptz,
   p_hasta      timestamptz,
   p_placa      text    default null,
-  p_umbral_seg integer default 600
+  p_umbral_seg integer default 1800
 )
 returns table (
   placa text, unidad text, puntos bigint,
@@ -185,7 +185,7 @@ create or replace function public.agrotrack_balance_maquinaria_hunter(
   p_desde      timestamptz,
   p_hasta      timestamptz,
   p_equipo     text    default null,
-  p_umbral_seg integer default 600
+  p_umbral_seg integer default 1800
 )
 returns table (
   placa text, unidad text, puntos bigint,

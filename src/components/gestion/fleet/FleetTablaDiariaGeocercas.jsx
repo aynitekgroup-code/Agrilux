@@ -10,6 +10,7 @@ import {
 } from '../../../lib/agrotrackVisitasDia';
 import { hoyLima, rangoRapido, useLimiteFilas, BotonVerMas } from './reportesComunes';
 import { leerVisitasHunterDia } from '../../../lib/hunterVisitasDia';
+import { leerBalanceMaquinaria } from '../../../lib/balanceMaquinaria';
 
 /**
  * TABLA DIARIA DE GEOCERCAS · TODAS LAS UNIDADES (14/11/2026)
@@ -270,6 +271,35 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
       viaje: s('viaje_segundos'),
     };
   }, [tablaFiltrada]);
+
+  // Balance 24 h por unidad: dentro de geocercas (visitas) + fuera + sin señal.
+  const [balance, setBalance] = useState([]);
+  useEffect(() => {
+    if (!empresaId || fuente !== 'real' || !desdeDia || desdeDia !== hastaDia) { setBalance([]); return undefined; }
+    let cancelado = false;
+    leerBalanceMaquinaria(empresaId, { fuente: 'zonar', dia: desdeDia })
+      .then((filas) => { if (!cancelado) setBalance(filas); })
+      .catch(() => { if (!cancelado) setBalance([]); });
+    return () => { cancelado = true; };
+  }, [empresaId, fuente, desdeDia, hastaDia, intento]);
+
+  const balanceFilas = useMemo(() => {
+    if (!balance.length) return [];
+    const dentroPorPlaca = new Map();
+    visitasFiltradas.forEach((v) => {
+      dentroPorPlaca.set(v.placa, (dentroPorPlaca.get(v.placa) || 0) + Number(v.duracion_segundos || 0));
+    });
+    return balance.map((b) => {
+      const dentro = dentroPorPlaca.get(b.placa) || 0;
+      const total = Number(b.total_seg || 0);
+      const sinSenal = Number(b.sin_senal_seg || 0);
+      return {
+        placa: b.placa, dentro, total, sinSenal,
+        fuera: Math.max(0, total - dentro - sinSenal),
+        cobertura: b.cobertura_pct,
+      };
+    }).filter((b) => b.total > 0);
+  }, [balance, visitasFiltradas]);
 
   const detalle = useMemo(() => {
     const q = buscar.trim().toLowerCase();
@@ -586,6 +616,25 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
           </div>
         </>
       ) : null}
+
+      {balanceFilas.length ? <div className="px-4 pb-3">
+        <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">Balance 24 h por unidad (dentro + fuera + sin señal = 24 h)</p>
+        <div className="overflow-x-auto rounded-xl border border-slate-100">
+          <table className="w-full text-[11px] text-slate-700">
+            <thead><tr className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-400">
+              {['Placa', 'Dentro de geocercas', 'Fuera de geocerca', 'Sin señal', 'Total', 'Cobertura'].map((c) => <th key={c} className="px-2 py-2 text-left font-bold whitespace-nowrap">{c}</th>)}
+            </tr></thead>
+            <tbody>{balanceFilas.map((b) => <tr key={b.placa} className="border-t border-slate-50">
+              <td className="px-2 py-1.5 font-bold whitespace-nowrap">{b.placa}</td>
+              <td className="px-2 py-1.5 tabular-nums">{duracionTexto(b.dentro)}</td>
+              <td className="px-2 py-1.5 tabular-nums">{duracionTexto(b.fuera)}</td>
+              <td className="px-2 py-1.5 tabular-nums text-amber-700">{duracionTexto(b.sinSenal)}</td>
+              <td className="px-2 py-1.5 tabular-nums font-semibold">{duracionTexto(b.total)}</td>
+              <td className="px-2 py-1.5 tabular-nums">{b.cobertura} %</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </div> : null}
 
       <p className="px-4 py-2.5 text-[10px] text-slate-400 border-t border-slate-50 leading-relaxed">
         {fuente === 'hunter' ? (
