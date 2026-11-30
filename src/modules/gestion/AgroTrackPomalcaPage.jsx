@@ -519,7 +519,8 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
           {reporteActivo === 'hunter-actividad' && <div id="hunter-actividad" className="scroll-mt-24"><HunterActividad empresaId={empresa_activa_id} /></div>}
           {reporteActivo === 'hunter-status' && <div id="hunter-status" className="scroll-mt-24"><HunterEstadoVivo empresaId={empresa_activa_id} /></div>}
           {reporteActivo === 'hunter-sin-reportar' && <div id="hunter-sin-reportar" className="scroll-mt-24"><HunterSinReportar empresaId={empresa_activa_id} /></div>}
-          {reporteActivo === 'hunter-reportes' && <div id="hunter-reportes" className="scroll-mt-24"><HunterReports empresaId={empresa_activa_id} /></div>}
+          {reporteActivo === 'hunter-reportes' && <div id="hunter-reportes" className="scroll-mt-24"><FleetTablaDiariaGeocercas empresaId={empresa_activa_id} fuente="hunter" vehicles={[]} /></div>}
+          {reporteActivo === 'hunter-detalle' && <div id="hunter-detalle" className="scroll-mt-24"><HunterReports empresaId={empresa_activa_id} /></div>}
           </div>}
           {proveedorReportes === 'zonar' && <div id="reportes-zonar" className="scroll-mt-4 space-y-4">
           {reporteActivo === 'zonar-kilometros' && <div id="zonar-kilometros" className="scroll-mt-24"><FleetKilometrosDiarios empresaId={empresa_activa_id} vehicles={vehiclesFuente} /></div>}

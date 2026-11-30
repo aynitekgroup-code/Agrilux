@@ -1,0 +1,74 @@
+import { listarGeocercas } from './agrotrackGeocercas';
+import { supabase } from './supabase';
+// @ts-ignore — módulo JavaScript compartido con las pruebas Node.
+import { prepararRecorrido } from '../../agentes/hunter/parse-core.mjs';
+import { estimarHunterPorGeocerca } from './hunterGeocercasEstimadas';
+import { visitasDesdeEstimacion, tablaDesdeVisitas } from './hunterVisitas';
+
+/**
+ * Visitas de Hunter para el rango de días pedido, consultando a Hunter por
+ * equipo y día (el agente `hunter-recorrido`). Devuelve la misma forma que la
+ * lectura de Zonar: visitas + tabla dinámica + errores por unidad.
+ *
+ * No hay cálculo previo en base: cada consulta tarda unos segundos, así que el
+ * llamador debe mostrar el progreso (hechas / total).
+ */
+
+function diasDe(desdeDia, hastaDia) {
+  const dias = [];
+  const fin = Date.parse(`${hastaDia}T00:00:00Z`);
+  for (let t = Date.parse(`${desdeDia}T00:00:00Z`); t <= fin; t += 86400000) {
+    dias.push(new Date(t).toISOString().slice(0, 10));
+  }
+  return dias;
+}
+
+export async function leerVisitasHunterDia(empresaId, { desdeDia, hastaDia, onProgreso = () => {}, cancelado = () => false } = {}) {
+  if (!empresaId || !desdeDia || !hastaDia) return { visitas: [], tabla: [], errores: [] };
+  const [{ data: unidades, error: errUnidades }, geocercas, { data: areas }] = await Promise.all([
+    supabase.from('agrotrack_hunter_estado_vivo').select('equipo_id,unidad').eq('empresa_id', empresaId).order('unidad').limit(1000),
+    listarGeocercas(empresaId),
+    supabase.from('agrotrack_hunter_areas').select('equipo_id,area').eq('empresa_id', empresaId).limit(1000),
+  ]);
+  if (errUnidades) throw new Error('No se pudo cargar el padrón Hunter.');
+  if (!unidades?.length) return { visitas: [], tabla: [], errores: [] };
+  const validas = (geocercas || []).filter((g) => ['Polygon', 'MultiPolygon'].includes(g.geometria?.type) && Array.isArray(g.geometria?.coordinates));
+  if (!validas.length) throw new Error('No hay geocercas activas con geometría disponible.');
+  const areaPorEquipo = new Map((areas || []).map((a) => [a.equipo_id, a.area]));
+  const tareas = [];
+  for (const dia of diasDe(desdeDia, hastaDia)) {
+    for (const u of unidades) tareas.push({ dia, unidad: u });
+  }
+  const visitas = [];
+  const errores = [];
+  const total = tareas.length;
+  let hechas = 0;
+  let siguiente = 0;
+  onProgreso(0, total, '');
+  async function trabajador() {
+    while (!cancelado()) {
+      const indice = siguiente++;
+      if (indice >= total) return;
+      const { dia, unidad } = tareas[indice];
+      try {
+        const { data, error } = await supabase.functions.invoke('hunter-recorrido', { body: { equipo: unidad.equipo_id, dia } });
+        if (error) throw error;
+        const recorrido = prepararRecorrido(data);
+        const ahora = Date.now();
+        const puntos = recorrido.puntos.filter((p) => Date.parse(p.fecha) <= ahora);
+        const estimacion = puntos.length >= 2 ? estimarHunterPorGeocerca(puntos, validas) : null;
+        visitas.push(...visitasDesdeEstimacion(estimacion, {
+          placa: unidad.equipo_id,
+          unidad: unidad.unidad || '',
+          area: areaPorEquipo.get(unidad.equipo_id) || '',
+        }));
+      } catch {
+        errores.push(`${unidad.unidad || unidad.equipo_id} (${dia})`);
+      }
+      hechas += 1;
+      if (!cancelado()) onProgreso(hechas, total, unidad.unidad || unidad.equipo_id || '');
+    }
+  }
+  await Promise.all([trabajador(), trabajador(), trabajador()]);
+  return { visitas, tabla: tablaDesdeVisitas(visitas), errores };
+}

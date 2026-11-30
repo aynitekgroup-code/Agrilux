@@ -9,6 +9,7 @@ import {
   leerDivisionesGeocercas, armarMatriz, METRICAS, partesLima, duracionTexto, horasDecimal, codigoArea,
 } from '../../../lib/agrotrackVisitasDia';
 import { hoyLima, rangoRapido, useLimiteFilas, BotonVerMas } from './reportesComunes';
+import { leerVisitasHunterDia } from '../../../lib/hunterVisitasDia';
 
 /**
  * TABLA DIARIA DE GEOCERCAS · TODAS LAS UNIDADES (14/11/2026)
@@ -159,6 +160,25 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
     setEstado('calculando');
     setProgreso(null);
     try {
+      if (fuente === 'hunter') {
+        // Hunter no tiene cálculo previo en base: se consulta por equipo y día.
+        setEstado('cargando');
+        const { visitas: vs, tabla: tb, errores } = await leerVisitasHunterDia(empresaId, {
+          desdeDia, hastaDia, cancelado,
+          onProgreso: (hechas, total, actual) => { if (!cancelado()) setProgreso({ hechas, total, actual }); },
+        });
+        if (cancelado()) return;
+        setVisitas(vs);
+        setTabla(tb);
+        setRespaldoCompleto(errores.length === 0);
+        const avisos = [];
+        if (errores.length) avisos.push(`${errores.length} consultas a Hunter fallaron; el resumen puede estar incompleto.`);
+        if (diasEntre(desdeDia, hastaDia) > 3) avisos.push(`Rango de ${diasEntre(desdeDia, hastaDia) + 1} días: Hunter se consulta día por día y puede tardar varios minutos.`);
+        if (avisos.length) setAvisos(avisos);
+        setPaginaDetalle(1);
+        setEstado(vs.length || tb.length ? 'ok' : 'vacio');
+        return;
+      }
       const { errores } = await asegurarVisitasCalculadas(empresaId, desdeDia, hastaDia, (hechas, total, actual) => {
         if (!cancelado()) setProgreso({ hechas, total, actual });
       });
@@ -185,7 +205,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
       setError(e?.message || 'No se pudo cargar la tabla de geocercas.');
       setEstado('error');
     }
-  }, [empresaId, desde, hasta]);
+  }, [empresaId, desde, hasta, fuente]);
 
   useEffect(() => {
     if (!empresaId || !rangoValido) return undefined;
@@ -203,8 +223,8 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
       info[placa] = { area: codigoArea(v.unidad || v.descripcion, placa) || v.descripcion || '', grupo: grupos[placa] || '' };
     });
     visitas.forEach((v) => {
-      if (!info[v.placa]) info[v.placa] = { area: codigoArea(v.unidad, v.placa), grupo: grupos[v.placa] || '' };
-      else if (!info[v.placa].area) info[v.placa].area = codigoArea(v.unidad, v.placa);
+      if (!info[v.placa]) info[v.placa] = { area: v.area || codigoArea(v.unidad, v.placa), grupo: grupos[v.placa] || '' };
+      else if (!info[v.placa].area) info[v.placa].area = v.area || codigoArea(v.unidad, v.placa);
     });
     Object.keys(grupos).forEach((placa) => {
       if (info[placa]) info[placa].grupo = grupos[placa];
@@ -294,7 +314,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
             <Table2 size={17} />
           </div>
           <div className="min-w-0">
-            <h2 className="text-base font-bold text-slate-900">Tabla diaria de geocercas · todas las unidades</h2>
+            <h2 className="text-base font-bold text-slate-900">Tabla diaria de geocercas · todas las unidades {fuente === 'hunter' ? <span className="ml-1 rounded-full bg-emerald-50 px-2 py-0.5 align-middle text-[10px] font-bold text-emerald-800">HUNTER 360</span> : null}</h2>
             <p className="text-xs text-slate-500">
               Dónde estuvo cada unidad y cuántas horas (apagado, ralentí y viajando). Columnas por división, como Zonar, o por geocerca de campo. Es la tabla dinámica de las 6:30 a. m., lista para Excel.
             </p>
@@ -568,12 +588,16 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
       ) : null}
 
       <p className="px-4 py-2.5 text-[10px] text-slate-400 border-t border-slate-50 leading-relaxed">
-        {fuente === 'real' ? (
+        {fuente === 'hunter' ? (
+          <span className="inline-flex items-center gap-1">
+            <Database size={10} /> Estimación por unidad y día consultando a Hunter (agente hunter-recorrido). No es liquidación: contrasta con Hunter y los partes diarios.
+          </span>
+        ) : fuente === 'real' ? (
           <span className="inline-flex items-center gap-1">
             <Database size={10} /> Visitas guardadas por día en public.agrotrack_visitas_dia (respaldo de horas por máquina). Se calculan solas cada 10 min (pg_cron) y al terminar la descarga de Zonar.
           </span>
         ) : 'Aún no hay datos reales para esta empresa.'}
-        <span className="block mt-0.5">Cada día va de 00:00:00 a 23:59:59 hora de Perú; el tramo entre dos reportes toma el estado del punto donde empieza.</span>
+        <span className="block mt-0.5">Cada día va de 00:00:00 a 23:59:59 hora de Perú; {fuente === 'hunter' ? 'el tramo entre dos reportes toma el estado del punto final, igual que Zonar.' : 'el tramo entre dos reportes toma el estado del punto donde empieza.'}</span>
       </p>
     </div>
   );

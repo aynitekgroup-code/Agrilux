@@ -5,6 +5,7 @@ import { ChevronDown, FileChartColumn, X } from 'lucide-react';
 export const GRUPOS = [
   { nombre: 'Hunter 360', opciones: [
     ['hunter-reportes', 'Horas por geocerca · Hunter 360'],
+    ['hunter-detalle', 'Detalle por unidad · Hunter 360'],
     ['hunter-actividad', 'Reporte de actividad · Hunter 360'],
     ['hunter-status', 'Status de maquinaria · Hunter 360'],
     ['hunter-sin-reportar', 'Unidades sin reportar · Hunter 360'],
