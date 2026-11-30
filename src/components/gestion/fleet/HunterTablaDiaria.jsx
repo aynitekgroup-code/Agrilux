@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { prepararRecorrido } from '../../../../agentes/hunter/parse-core.mjs';
 import { listarGeocercas } from '../../../lib/agrotrackGeocercas';
-import { coberturaHunter, estimarHunterPorGeocerca, intervalosHunter, recortarEstimacionHunter, tablaAproximadaHunter } from '../../../lib/hunterGeocercasEstimadas';
+import { coberturaHunter, estimarHunterPorGeocerca, intervalosHunter, recortarEstimacionHunter, tablaAproximadaHunter, GEO_FUERA } from '../../../lib/hunterGeocercasEstimadas';
 import { clasificarReporteDia, resumenReporteDia } from '../../../lib/hunterReporteDia';
 import { formatearDuracion } from '../../../lib/duracionReporte';
 import { supabase } from '../../../lib/supabase';
@@ -91,8 +91,8 @@ export default function HunterTablaDiaria({ empresaId }) {
   return <section className="space-y-4 rounded-xl border border-emerald-200 bg-white p-4">
     <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-bold text-slate-900">Horas diarias por geocerca <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs text-emerald-800">HUNTER 360</span></h2><p className="mt-1 text-sm text-slate-600">Estimación por unidad y geocerca · hora Perú · consulta directa a Hunter.</p></div><button type="button" onClick={() => setDetalle(!detalle)} className="rounded-lg border border-emerald-700 px-3 py-2 text-sm font-semibold text-forest">{detalle ? 'Volver a todas las unidades' : 'Detalle y descargas por unidad'}</button></div>
     {detalle ? <HunterDetalle empresaId={empresaId} equipoInicial={equipoDetalle} diaInicial={dia} /> : <>
-      <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Estimación para revisión, no liquidación. Encendido / detenido: 0 km/h; movimiento lento: más de 0 y hasta 5 km/h; movimiento: más de 5 km/h. La vista aproximada suma como posible apagado ciertos huecos entre puntos cercanos en una geocerca única, suponiendo continuidad sin eventos ausentes; no es un dato comprobado. El tiempo sin evidencia suficiente permanece sin determinar. Las horas pendientes aún no transcurrieron. Contrasta con Hunter y los partes diarios.</p>
-      <p className="text-xs text-slate-600">Transcurrido sin determinar: tiempo ya pasado sin asignación suficiente. Pendiente del rango: tiempo futuro. Cobertura estimada: porcentaje del tiempo transcurrido asignado, no precisión ni validación para pagos.</p>
+      <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Estimación para revisión, no liquidación. Encendido / detenido: 0 km/h; movimiento lento: más de 0 y hasta 5 km/h; movimiento: más de 5 km/h. El estado del tramo es el del punto final y un punto puede sumar en varias geocercas solapadas, igual que en Zonar. El tiempo con estado conocido pero fuera de toda geocerca se muestra en la fila «Fuera de geocerca»: no es tiempo sin determinar. La vista aproximada suma como posible apagado ciertos huecos entre puntos cercanos en una geocerca única, suponiendo continuidad sin eventos ausentes; no es un dato comprobado. Las horas pendientes aún no transcurrieron. Contrasta con Hunter y los partes diarios.</p>
+      <p className="text-xs text-slate-600">Transcurrido sin determinar: huecos ya pasados sin datos entre puntos (más de 10 min) o con estado desconocido. Los bordes del día sin ningún reporte se cuentan aparte en la cobertura. Pendiente del rango: tiempo futuro. Cobertura estimada: porcentaje del tiempo transcurrido asignado, no precisión ni validación para pagos.</p>
       <label className="flex items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" checked={aproximar} onChange={(e) => setAproximar(e.target.checked)} />Incluir posible apagado aproximado en la tabla</label>
       <div className="flex flex-wrap items-end gap-3 text-sm"><label>Desde (hora Perú)<input type="time" value={horaInicio} onChange={(e) => setHoraInicio(e.target.value)} className="block rounded border p-2" /></label><label>Hasta (hora Perú)<input type="time" value={horaFin} onChange={(e) => setHoraFin(e.target.value)} className="block rounded border p-2" /></label><button type="button" className="rounded bg-emerald-800 px-3 py-2 font-semibold text-white" onClick={() => { if (!horaInicio || !horaFin || horaFin <= horaInicio) { setErrorRango('La hora final debe ser posterior a la inicial en el mismo día.'); return; } setErrorRango(''); setRango({ inicio: horaInicio, fin: horaFin }); }}>Aplicar horario</button><button type="button" className="rounded border px-3 py-2" onClick={() => { setRango(null); setErrorRango(''); }}>Día completo</button></div>
       {errorRango && <p role="alert" className="text-sm text-red-700">{errorRango}</p>}
@@ -104,7 +104,11 @@ export default function HunterTablaDiaria({ empresaId }) {
       {!error && filas.length > 0 && !visibles.length && <p className="text-sm text-slate-600">No hay unidades que coincidan con la búsqueda.</p>}
       {visibles.length > 0 && <div className="max-h-[65vh] overflow-auto rounded-lg border border-slate-200"><table className="w-full min-w-[1240px] text-left text-xs"><thead className="sticky top-0 z-10 bg-emerald-50 text-[11px] uppercase tracking-wide text-emerald-900"><tr>{['Unidad', 'Área', 'Geocerca', 'Reporte del día', 'Apagado', 'Encendido / detenido', 'Encendido / movimiento lento', 'Movimiento', 'Transcurrido sin determinar', 'Pendiente del rango', 'Cobertura estimada'].map((x) => <th key={x} className="border-b px-3 py-2">{x}</th>)}</tr></thead><tbody>{visibles.flatMap((u) => {
         const proyeccion = aproximar ? tablaAproximadaHunter(u.estimacion, u.cobertura) : null;
-        const geos = proyeccion?.filas || u.estimacion?.filas || [];
+        const base = proyeccion?.filas || u.estimacion?.filas || [];
+        // El tiempo con estado conocido pero sin geocerca no es «sin determinar»:
+        // se muestra en su propia fila para que el balance cierre en cero.
+        const fuera = proyeccion ? proyeccion.filasFuera : u.estimacion?.filasFuera;
+        const geos = fuera?.length ? [...base, { ...fuera[0], id: null, geocerca: GEO_FUERA }] : base;
         const sinAsignarTabla = proyeccion ? proyeccion.escenario.resto : u.cobertura?.sinAsignar;
         const coberturaTabla = proyeccion && u.cobertura?.total ? 100 * proyeccion.escenario.asignado / u.cobertura.total : u.cobertura?.porcentaje;
         const lineas = geos.length ? geos : [null];

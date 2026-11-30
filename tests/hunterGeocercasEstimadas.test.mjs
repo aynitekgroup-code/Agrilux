@@ -37,31 +37,41 @@ test('cobertura incluye extremos sin datos y no cuenta horas futuras', () => {
   assert.equal(r.total, 1800);
   assert.equal(r.asignado, 60);
   assert.equal(r.sinCoberturaExterna, 1740);
-  assert.equal(r.sinAsignar, 1740);
+  // Los bordes del día no son «sin determinar»: el tramo observado está cubierto.
+  assert.equal(r.sinAsignar, 0);
 });
 test('balance histórico cubre 24 horas incluyendo tiempo sin determinar', () => {
   const p = [punto('2026-11-25T05:00:00Z'), punto('2026-11-25T05:01:00Z')];
   const r = coberturaHunter(p, estimarHunterPorGeocerca(p, geo), '2026-11-25T05:00:00Z', '2026-11-26T05:00:00Z', Date.parse('2026-11-27T05:00:00Z'));
   assert.equal(r.total, 86400);
-  assert.equal(r.asignado + r.sinAsignar, 86400);
+  assert.equal(r.asignado + r.sinAsignar + r.sinCoberturaExterna, 86400);
   assert.equal(r.pendiente, 0);
+  assert.equal(r.sinAsignar, 0);
 });
 test('día en curso distingue tiempo futuro y completa 24 horas', () => {
   const p = [punto('2026-11-25T05:00:00Z'), punto('2026-11-25T05:01:00Z')];
   const r = coberturaHunter(p, estimarHunterPorGeocerca(p, geo), '2026-11-25T05:00:00Z', '2026-11-26T05:00:00Z', Date.parse('2026-11-25T17:00:00Z'));
   assert.equal(r.total, 43200);
   assert.equal(r.pendiente, 43200);
-  assert.equal(r.asignado + r.sinAsignar + r.pendiente, 86400);
+  assert.equal(r.asignado + r.sinAsignar + r.sinCoberturaExterna + r.pendiente, 86400);
 });
 test('cobertura rechaza asignaciones superiores al periodo transcurrido', () => {
   const r = coberturaHunter([], { filas: [{ apagado: 7200, detenido: 0, ralenti: 0, movimiento: 0 }] }, '2026-11-25T05:00:00Z', '2026-11-26T05:00:00Z', Date.parse('2026-11-25T06:00:00Z'));
   assert.equal(r, null);
 });
-test('no asigna tiempo con ignición desconocida ni geocercas solapadas', () => {
+test('ignición desconocida no se clasifica y las geocercas solapadas suman en ambas (regla Zonar)', () => {
+  // Un punto inicial sin ignición no bloquea el tramo: el estado es el del final.
   const p = [punto('2026-11-25T00:00:00Z', { ignicion: null }), punto('2026-11-25T00:01:00Z')];
-  assert.equal(estimarHunterPorGeocerca(p, geo).incierto, 60);
+  const uno = estimarHunterPorGeocerca(p, geo);
+  assert.equal(uno.incierto, 0);
+  assert.equal(uno.filas[0].detenido, 60);
+  // Sin ignición en el punto final no hay estado: queda sin determinar.
+  const ciego = estimarHunterPorGeocerca([punto('2026-11-25T00:00:00Z'), punto('2026-11-25T00:01:00Z', { ignicion: null })], geo);
+  assert.equal(ciego.incierto, 60);
   const dos = [...geo, { ...geo[0], id: 'b' }];
-  assert.equal(estimarHunterPorGeocerca(p.map((x) => ({ ...x, ignicion: true })), dos).filas.length, 0);
+  const r = estimarHunterPorGeocerca(p, dos);
+  assert.equal(r.filas.length, 2);
+  assert.deepEqual(r.filas.map((f) => f.detenido), [60, 60]);
 });
 
 test('separa apagado, encendido lento y movimiento sin sumar intervalos inciertos', () => {
@@ -73,7 +83,8 @@ test('separa apagado, encendido lento y movimiento sin sumar intervalos incierto
     punto(`${base}06:00Z`, { velocidad_kmh: 6 }), punto(`${base}07:00Z`, { velocidad_kmh: 8 }),
   ];
   const r = estimarHunterPorGeocerca(p, geo);
-  assert.deepEqual([r.filas[0].apagado, r.filas[0].detenido, r.filas[0].ralenti, r.filas[0].movimiento, r.incierto], [60, 60, 60, 60, 180]);
+  // El estado del tramo es el del punto final (igual que Zonar).
+  assert.deepEqual([r.filas[0].apagado, r.filas[0].detenido, r.filas[0].ralenti, r.filas[0].movimiento, r.incierto], [60, 120, 120, 120, 0]);
 });
 
 test('hueco largo con ignición apagada en ambos extremos permanece incierto', () => {
@@ -99,14 +110,15 @@ test('escenario aproximado reduce solo el resto sin modificar el balance conserv
   const c = coberturaHunter(p, e, '2026-11-25T05:00:00Z', '2026-11-26T05:00:00Z', Date.parse('2026-11-27T05:00:00Z'));
   const s = escenarioApagadoHunter(e, c);
   assert.equal(s.estimado, 3600);
-  assert.equal(s.resto, 82800);
-  assert.equal(s.asignado + s.resto + s.pendiente, 86400);
-  assert.equal(c.sinAsignar, 86400);
+  assert.equal(s.resto, 0);
+  assert.equal(s.asignado + s.resto + s.pendiente + c.sinCoberturaExterna, 86400);
+  assert.equal(c.sinAsignar, 3600);
+  assert.equal(c.sinCoberturaExterna, 82800);
   assert.equal(s.filas[0].geocerca, 'Campo');
   const tabla = tablaAproximadaHunter(e, c);
   assert.equal(tabla.filas[0].apagado, 3600);
   assert.equal(tabla.filas[0].apagadoHipotesis, 3600);
-  assert.equal(tabla.escenario.resto, 82800);
+  assert.equal(tabla.escenario.resto, 0);
 });
 test('escenario rechaza intervalos futuros, solapados o mayores al tiempo sin asignar', () => {
   const c = { corte: Date.parse('2026-11-25T06:00:00Z'), sinAsignar: 3600, asignado: 0, pendiente: 0, totalDia: 3600 };
@@ -146,9 +158,45 @@ test('hueco largo con extremos en geocercas distintas, lejanos, con velocidad o 
 });
 
 test('ignición encendida con velocidad inválida no se clasifica como encendido lento', () => {
+  // El estado del tramo es el del punto FINAL: un punto inicial inválido no
+  // impide clasificar el intervalo (mismo criterio que Zonar).
+  const r = estimarHunterPorGeocerca([punto('2026-11-25T00:00:00Z', { velocidad_kmh: -1 }), punto('2026-11-25T00:01:00Z')], geo);
+  assert.equal(r.filas[0].detenido, 60);
+  assert.equal(r.incierto, 0);
   for (const velocidad_kmh of [-1, NaN, null]) {
-    const r = estimarHunterPorGeocerca([punto('2026-11-25T00:00:00Z', { velocidad_kmh }), punto('2026-11-25T00:01:00Z')], geo);
-    assert.equal(r.filas.length, 0);
-    assert.equal(r.incierto, 60);
+    const e = estimarHunterPorGeocerca([punto('2026-11-25T00:00:00Z'), punto('2026-11-25T00:01:00Z', { velocidad_kmh })], geo);
+    assert.equal(e.filas.length, 0);
+    assert.equal(e.incierto, 60);
   }
+});
+
+test('tiempo fuera de toda geocerca se reporta aparte y no queda sin determinar', () => {
+  const base = Date.parse('2026-11-25T00:00:00Z');
+  const p = Array.from({ length: 11 }, (_, i) => punto(new Date(base + i * 60000).toISOString(), { longitud: 10, velocidad_kmh: 6 }));
+  const e = estimarHunterPorGeocerca(p, geo);
+  assert.equal(e.filas.length, 0);
+  assert.equal(e.filasFuera.length, 1);
+  assert.equal(e.filasFuera[0].movimiento, 600);
+  const c = coberturaHunter(p, e, '2026-11-25T00:00:00Z', '2026-11-25T01:00:00Z', Date.parse('2026-11-25T02:00:00Z'));
+  assert.equal(c.sinAsignar, 0);
+  assert.equal(c.asignado, 600);
+});
+
+test('con puntos cada 30 s el transcurrido sin determinar es cero', () => {
+  const base = Date.parse('2026-11-25T00:00:00Z');
+  const p = Array.from({ length: 121 }, (_, i) => punto(new Date(base + i * 30000).toISOString(), { velocidad_kmh: i % 2 ? 6 : 0 }));
+  const e = estimarHunterPorGeocerca(p, geo);
+  const c = coberturaHunter(p, e, '2026-11-25T00:00:00Z', '2026-11-25T01:00:00Z', Date.parse('2026-11-25T02:00:00Z'));
+  assert.equal(c.sinAsignar, 0);
+  assert.equal(c.asignado, 3600);
+  assert.equal(c.porcentaje, 100);
+});
+
+test('el tramo que cruza el borde de una geocerca se atribuye a esa geocerca', () => {
+  const a = punto('2026-11-25T00:00:00Z', { longitud: 10 });
+  const b = punto('2026-11-25T00:01:00Z', { longitud: 1 });
+  const e = estimarHunterPorGeocerca([a, b], geo);
+  assert.equal(e.incierto, 0);
+  assert.equal(e.filas[0].detenido, 60);
+  assert.equal(e.filasFuera.length, 0);
 });

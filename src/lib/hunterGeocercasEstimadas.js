@@ -1,5 +1,18 @@
-// Estimación conservadora para diagnóstico, no liquidación. Las coordenadas
-// GeoJSON van en orden longitud, latitud; se respetan huecos y multipolígonos.
+// Estimación para diagnóstico, no liquidación. Las coordenadas GeoJSON van en
+// orden longitud, latitud; se respetan huecos y multipolígonos.
+//
+// Reglas alineadas con el motor de Zonar (agrotrack_visitas_geocerca_calc):
+//   - el estado del tramo es el del PUNTO FINAL (mismo criterio que el resto de
+//     la flota), no hace falta que coincida con el punto inicial;
+//   - un punto puede caer en VARIAS geocercas solapadas y suma en todas (cada
+//     geocerca reporta su propio tiempo, igual que Zonar);
+//   - no hay continuidad por encima de 10 minutos (600 s).
+// El tiempo con estado conocido pero fuera de toda geocerca no es «sin
+// determinar»: se reporta en la fila «Fuera de geocerca».
+
+export const MAX_INTERVALO_SEGUNDOS = 600;
+export const GEO_FUERA = 'Fuera de geocerca';
+
 function dentroAnillo(x, y, anillo) {
   if (!Array.isArray(anillo) || anillo.length < 4) return false;
   let dentro = false;
@@ -32,39 +45,62 @@ function distanciaMetros(a, b) {
   return 12742000 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-export function estimarHunterPorGeocerca(puntos, geocercas, maxIntervaloSegundos = 300) {
+const filaVacia = (id, geocerca) => ({ id, geocerca, apagado: 0, detenido: 0, ralenti: 0, movimiento: 0 });
+const sumar = (fila, estadoTramo, segundos) => { fila[estadoTramo] += segundos; };
+
+export function estimarHunterPorGeocerca(puntos, geocercas, maxIntervaloSegundos = MAX_INTERVALO_SEGUNDOS) {
   const ordenados = [...puntos].sort((a, b) => Date.parse(a.fecha) - Date.parse(b.fecha));
-  const asignar = (p) => geocercas.filter((g) => contiene(p, g.geometria));
+  const activas = (geocercas || []).filter((g) => g && typeof g.id === 'string' && g.geometria);
+  const geocercasDe = (p) => activas.filter((g) => contiene(p, g.geometria));
   const grupos = new Map();
+  const fuera = filaVacia(null, GEO_FUERA);
+  let fueraSegundos = 0;
   const hipotesis = [];
   const intervalos = [];
+  let cubierto = 0;
   let incierto = 0;
   for (let i = 1; i < ordenados.length; i++) {
     const a = ordenados[i - 1], b = ordenados[i];
     const segundos = (Date.parse(b.fecha) - Date.parse(a.fecha)) / 1000;
     if (!Number.isFinite(segundos) || segundos <= 0) continue;
-    const ga = asignar(a), gb = asignar(b), ea = estado(a), eb = estado(b);
-    const mismaGeocerca = ga.length === 1 && gb.length === 1 && ga[0].id === gb[0].id;
-    let clasificado = null;
-    if (segundos <= maxIntervaloSegundos) {
-      if (mismaGeocerca && ea && ea === eb) clasificado = ea;
-    }
-    if (!clasificado) {
+    const ga = geocercasDe(a), gb = geocercasDe(b);
+    const estadoTramo = estado(b);
+    const base = { inicio: a.fecha, fin: b.fecha, segundos, estado: estadoTramo, hipotesis: false };
+    if (segundos > maxIntervaloSegundos || !estadoTramo) {
       incierto += segundos;
-      if (segundos > maxIntervaloSegundos && segundos <= 5400 && mismaGeocerca
+      if (segundos > maxIntervaloSegundos && segundos <= 5400 && ga.length === 1 && gb.length === 1 && ga[0].id === gb[0].id
         && a.ignicion === false && (b.ignicion === false || (b.ignicion === true && b.evento === 'Ignición ON'))
         && a.velocidad_kmh === 0 && b.velocidad_kmh === 0 && distanciaMetros(a, b) <= 100) {
         hipotesis.push({ inicio: a.fecha, fin: b.fecha, segundos, geocerca: ga[0].nombre, geocerca_id: ga[0].id });
       }
       continue;
     }
-    const g = ga[0];
-    const fila = grupos.get(g.id) || { id: g.id, geocerca: g.nombre, apagado: 0, detenido: 0, ralenti: 0, movimiento: 0 };
-    fila[clasificado] += segundos;
-    grupos.set(g.id, fila);
-    intervalos.push({ inicio: a.fecha, fin: b.fecha, segundos, geocerca: g.nombre, geocerca_id: g.id, estado: clasificado, hipotesis: false });
+    cubierto += segundos;
+    // Si el punto final está dentro de alguna geocerca, el tramo suma en todas
+    // (solapes incluidos). Si solo el inicial estaba dentro, la unidad salió en
+    // ese tramo: se atribuye a esa geocerca. Si ninguno lo está, es «fuera».
+    const destino = gb.length ? gb : ga;
+    if (!destino.length) {
+      sumar(fuera, estadoTramo, segundos);
+      fueraSegundos += segundos;
+      intervalos.push({ ...base, geocerca: GEO_FUERA, geocerca_id: null });
+      continue;
+    }
+    for (const g of destino) {
+      const fila = grupos.get(g.id) || filaVacia(g.id, g.nombre);
+      sumar(fila, estadoTramo, segundos);
+      grupos.set(g.id, fila);
+    }
+    intervalos.push({ ...base, geocerca: destino[0].nombre, geocerca_id: destino[0].id });
   }
-  return { filas: [...grupos.values()], incierto, hipotesisApagado: hipotesis, intervalos };
+  const primera = ordenados.length ? ordenados[0].fecha : null;
+  const ultima = ordenados.length ? ordenados[ordenados.length - 1].fecha : null;
+  return {
+    filas: [...grupos.values()],
+    filasFuera: fueraSegundos > 0 ? [fuera] : [],
+    cubierto, incierto, primera, ultima,
+    hipotesisApagado: hipotesis, intervalos,
+  };
 }
 
 /** Tramos contiguos con igual estado, geocerca y nivel de hipótesis. */
@@ -93,12 +129,27 @@ export function recortarEstimacionHunter(estimacion, desde, hasta) {
   const intervalos = (estimacion.intervalos || []).map(recortar).filter(Boolean);
   const hipotesisApagado = (estimacion.hipotesisApagado || []).map(recortar).filter(Boolean);
   const grupos = new Map();
+  const fuera = filaVacia(null, GEO_FUERA);
+  let fueraSegundos = 0;
+  let cubierto = 0;
   for (const t of intervalos) {
-    const fila = grupos.get(t.geocerca_id) || { id: t.geocerca_id, geocerca: t.geocerca, apagado: 0, detenido: 0, ralenti: 0, movimiento: 0 };
-    fila[t.estado] += t.segundos;
+    cubierto += t.segundos;
+    if (!t.geocerca_id) { sumar(fuera, t.estado, t.segundos); fueraSegundos += t.segundos; continue; }
+    const fila = grupos.get(t.geocerca_id) || filaVacia(t.geocerca_id, t.geocerca);
+    sumar(fila, t.estado, t.segundos);
     grupos.set(t.geocerca_id, fila);
   }
-  return { filas: [...grupos.values()], intervalos, hipotesisApagado, incierto: 0 };
+  const pIni = estimacion?.primera ? Date.parse(estimacion.primera) : NaN;
+  const pFin = estimacion?.ultima ? Date.parse(estimacion.ultima) : NaN;
+  return {
+    filas: [...grupos.values()],
+    filasFuera: fueraSegundos > 0 ? [fuera] : [],
+    intervalos, hipotesisApagado, cubierto, incierto: 0,
+    // El tramo observado se recorta, no se acorta: los huecos del rango siguen
+    // siendo huecos (y el escenario de apagado los usa).
+    primera: Number.isFinite(pIni) ? new Date(Math.max(inicio, pIni)).toISOString() : null,
+    ultima: Number.isFinite(pFin) ? new Date(Math.min(fin, pFin)).toISOString() : null,
+  };
 }
 
 /** Cobertura del periodo solicitado: nunca interpretar huecos como cero medido. */
@@ -108,11 +159,29 @@ export function coberturaHunter(puntos, estimacion, desde, hasta, ahora = Date.n
   const fin = Math.max(inicio, Math.min(finDia, ahora));
   if (!Number.isFinite(inicio) || !Number.isFinite(finDia) || !Number.isFinite(ahora) || finDia <= inicio) return null;
   const total = (fin - inicio) / 1000;
-  const asignado = (estimacion?.filas || []).reduce((s, f) => s + f.apagado + f.detenido + f.ralenti + f.movimiento, 0);
   const instantes = puntos.map((p) => Date.parse(p.fecha)).filter((t) => Number.isFinite(t) && t >= inicio && t <= fin).sort((a, b) => a - b);
-  const entre = instantes.length >= 2 ? Math.max(0, (instantes.at(-1) - instantes[0]) / 1000) : 0;
-  if (!Number.isFinite(asignado) || asignado > total || asignado < 0) return null;
-  return { total, totalDia: (finDia - inicio) / 1000, pendiente: (finDia - fin) / 1000, corte: fin, asignado, inciertoEntre: estimacion?.incierto ?? 0, sinCoberturaExterna: Math.max(0, total - entre), sinAsignar: total - asignado, porcentaje: total ? 100 * asignado / total : 0 };
+  // Tramo observado: intersección de [primer punto, último punto] con el rango.
+  // Con la tabla filtrada por horario los puntos ya no llegan, así que se usan
+  // los extremos guardados en la estimación.
+  const pIni = instantes.length ? instantes[0] : (estimacion?.primera ? Date.parse(estimacion.primera) : NaN);
+  const pFin = instantes.length ? instantes.at(-1) : (estimacion?.ultima ? Date.parse(estimacion.ultima) : NaN);
+  const obsIni = Number.isFinite(pIni) ? Math.max(inicio, pIni) : inicio;
+  const obsFin = Number.isFinite(pFin) ? Math.min(fin, pFin) : fin;
+  const entre = Math.max(0, (obsFin - obsIni) / 1000);
+  const asignado = Number.isFinite(estimacion?.cubierto)
+    ? estimacion.cubierto
+    : [...(estimacion?.filas || []), ...(estimacion?.filasFuera || [])].reduce((s, f) => s + f.apagado + f.detenido + f.ralenti + f.movimiento, 0);
+  if (!Number.isFinite(asignado) || asignado < 0 || asignado > total) return null;
+  return {
+    total, totalDia: (finDia - inicio) / 1000, pendiente: (finDia - fin) / 1000, corte: fin,
+    asignado, inciertoEntre: estimacion?.incierto ?? 0,
+    // Bordes del día sin ningún reporte (antes del primero / después del último).
+    sinCoberturaExterna: Math.max(0, total - entre),
+    // «Sin determinar» = huecos DENTRO del tramo observado (sin datos o con
+    // estado desconocido). Los bordes se informan por separado.
+    sinAsignar: Math.max(0, entre - asignado),
+    porcentaje: total ? 100 * asignado / total : 0,
+  };
 }
 
 /** Escenario alternativo: continuidad de apagado suponiendo ausencia de eventos
@@ -140,10 +209,10 @@ export function tablaAproximadaHunter(estimacion, cobertura) {
   if (!escenario) return null;
   const filas = new Map((estimacion.filas || []).map((f) => [f.id, { ...f, apagadoHipotesis: 0 }]));
   for (const h of escenario.filas) {
-    const fila = filas.get(h.id) || { id: h.id, geocerca: h.geocerca, apagado: 0, detenido: 0, ralenti: 0, movimiento: 0, apagadoHipotesis: 0 };
+    const fila = filas.get(h.id) || { ...filaVacia(h.id, h.geocerca), apagadoHipotesis: 0 };
     fila.apagado += h.segundos;
     fila.apagadoHipotesis += h.segundos;
     filas.set(h.id, fila);
   }
-  return { filas: [...filas.values()], escenario };
+  return { filas: [...filas.values()], filasFuera: estimacion.filasFuera || [], escenario };
 }
