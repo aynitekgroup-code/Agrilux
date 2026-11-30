@@ -2,9 +2,10 @@
 --
 -- Regla única (Zonar y Hunter):
 --   * ENCENDIDO = tramos con motor encendido (incluye detenido, ralentí y viaje).
---   * APAGADO   = tramos con motor apagado.
---   * SIN SEÑAL = todo lo no clasificado (huecos > umbral y bordes del día sin
---                 reporte). Se calcula por diferencia para que la suma dé
+--   * APAGADO   = tramos con motor apagado + huecos largos entre DOS puntos
+--                 apagados (hipótesis de continuidad, marcada aparte).
+--   * SIN SEÑAL = tiempo transcurrido - clasificado (huecos sin datos y bordes
+--                 del día). Se calcula por diferencia para que la suma dé
 --                 EXACTAMENTE el tiempo transcurrido del rango.
 --
 -- No inventa posiciones ni prorratea: si no hay dato, es "sin señal".
@@ -13,6 +14,8 @@
 -- ---------------------------------------------------------------------------
 -- 1) ZONAR (public.agrotrack_posiciones)
 -- ---------------------------------------------------------------------------
+drop function if exists public.agrotrack_balance_maquinaria_flota(uuid, timestamptz, timestamptz, text, integer);
+
 create or replace function public.agrotrack_balance_maquinaria_flota(
   p_empresa_id uuid,
   p_desde      timestamptz,
@@ -22,8 +25,8 @@ create or replace function public.agrotrack_balance_maquinaria_flota(
 )
 returns table (
   placa text, unidad text, puntos bigint,
-  encendido_seg bigint, apagado_seg bigint, sin_senal_seg bigint, total_seg bigint,
-  cobertura_pct numeric, huecos jsonb
+  encendido_seg bigint, apagado_seg bigint, apagado_hipotesis_seg bigint,
+  sin_senal_seg bigint, total_seg bigint, cobertura_pct numeric, huecos jsonb
 )
 language sql
 stable
@@ -72,22 +75,42 @@ as $$
              or lower(coalesce(pos.evento, '')) like '%estacionad%') as apagado
     from pos cross join rango r
   ),
-  tramos as (
-    select
-      m.placa, m.fecha, m.prev, m.ini, m.fin, m.umbral, m.apagado,
-      case
-        when m.prev is null then null
-        when extract(epoch from (m.fecha - m.prev)) > m.umbral then null
-        else greatest(0, floor(extract(epoch from (
-          least(m.fecha, m.fin) - greatest(m.prev, m.ini)
-        )))::bigint)
-      end as dt
+  con_prev as (
+    select m.*,
+           lag(m.apagado) over (partition by m.placa order by m.fecha, m.id) as prev_apagado
     from marcado m
   ),
+  tramos as (
+    select
+      c.placa, c.fecha, c.prev, c.ini, c.fin, c.umbral, c.apagado, c.prev_apagado,
+      case
+        when c.prev is null then null
+        when extract(epoch from (c.fecha - c.prev)) > c.umbral then null
+        else greatest(0, floor(extract(epoch from (
+          least(c.fecha, c.fin) - greatest(c.prev, c.ini)
+        )))::bigint)
+      end as dt,
+      (c.prev is not null
+        and extract(epoch from (c.fecha - c.prev)) > c.umbral
+        and c.apagado and c.prev_apagado) as hipotesis_apagado
+    from con_prev c
+  ),
   agg as (
-    select t.placa, count(*) as puntos,
-           coalesce(sum(t.dt) filter (where not t.apagado), 0)::bigint as encendido,
-           coalesce(sum(t.dt) filter (where t.apagado), 0)::bigint as apagado
+    select
+      t.placa,
+      count(*) as puntos,
+      coalesce(sum(t.dt) filter (where not t.apagado), 0)::bigint as encendido,
+      coalesce(sum(t.dt) filter (where t.apagado), 0)::bigint
+        + coalesce(sum(
+            case when t.hipotesis_apagado then
+              greatest(0, floor(extract(epoch from (least(t.fecha, t.fin) - greatest(t.prev, t.ini))))::bigint)
+            else 0 end
+          ), 0)::bigint as apagado,
+      coalesce(sum(
+        case when t.hipotesis_apagado then
+          greatest(0, floor(extract(epoch from (least(t.fecha, t.fin) - greatest(t.prev, t.ini))))::bigint)
+        else 0 end
+      ), 0)::bigint as apagado_hipotesis
     from tramos t
     group by t.placa
   ),
@@ -99,7 +122,8 @@ as $$
                'hasta', least(t.fecha, t.fin),
                'segundos', greatest(0, floor(extract(epoch from (
                  least(t.fecha, t.fin) - greatest(t.prev, t.ini)
-               )))::bigint)
+               )))::bigint),
+               'hipotesis_apagado', t.hipotesis_apagado
              )
              order by t.fecha
            ) filter (
@@ -115,6 +139,7 @@ as $$
     coalesce(a.puntos, 0) as puntos,
     coalesce(a.encendido, 0) as encendido_seg,
     coalesce(a.apagado, 0) as apagado_seg,
+    coalesce(a.apagado_hipotesis, 0) as apagado_hipotesis_seg,
     greatest(0, r.total - coalesce(a.encendido, 0) - coalesce(a.apagado, 0))::bigint as sin_senal_seg,
     r.total as total_seg,
     case when r.total > 0
@@ -134,6 +159,8 @@ grant execute on function public.agrotrack_balance_maquinaria_flota(uuid, timest
 -- ---------------------------------------------------------------------------
 -- 2) HUNTER (public.agrotrack_hunter_posiciones)
 -- ---------------------------------------------------------------------------
+drop function if exists public.agrotrack_balance_maquinaria_hunter(uuid, timestamptz, timestamptz, text, integer);
+
 create or replace function public.agrotrack_balance_maquinaria_hunter(
   p_empresa_id uuid,
   p_desde      timestamptz,
@@ -143,8 +170,8 @@ create or replace function public.agrotrack_balance_maquinaria_hunter(
 )
 returns table (
   placa text, unidad text, puntos bigint,
-  encendido_seg bigint, apagado_seg bigint, sin_senal_seg bigint, total_seg bigint,
-  cobertura_pct numeric, huecos jsonb
+  encendido_seg bigint, apagado_seg bigint, apagado_hipotesis_seg bigint,
+  sin_senal_seg bigint, total_seg bigint, cobertura_pct numeric, huecos jsonb
 )
 language sql
 stable
@@ -177,24 +204,46 @@ as $$
       and (p_equipo is null or p.equipo_id = p_equipo)
   ),
   marcado as (
-    select pos.*, r.ini, r.fin, r.umbral from pos cross join rango r
+    select pos.*, r.ini, r.fin, r.umbral,
+           (pos.ignicion is false) as apagado
+    from pos cross join rango r
+  ),
+  con_prev as (
+    select m.*,
+           lag(m.apagado) over (partition by m.placa order by m.fecha) as prev_apagado
+    from marcado m
   ),
   tramos as (
     select
-      m.placa, m.fecha, m.prev, m.ini, m.fin, m.umbral, m.ignicion,
+      c.placa, c.fecha, c.prev, c.ini, c.fin, c.umbral, c.apagado, c.prev_apagado,
       case
-        when m.prev is null then null
-        when extract(epoch from (m.fecha - m.prev)) > m.umbral then null
+        when c.prev is null then null
+        when extract(epoch from (c.fecha - c.prev)) > c.umbral then null
         else greatest(0, floor(extract(epoch from (
-          least(m.fecha, m.fin) - greatest(m.prev, m.ini)
+          least(c.fecha, c.fin) - greatest(c.prev, c.ini)
         )))::bigint)
-      end as dt
-    from marcado m
+      end as dt,
+      (c.prev is not null
+        and extract(epoch from (c.fecha - c.prev)) > c.umbral
+        and c.apagado and c.prev_apagado) as hipotesis_apagado
+    from con_prev c
   ),
   agg as (
-    select t.placa, count(*) as puntos,
-           coalesce(sum(t.dt) filter (where t.ignicion is true), 0)::bigint as encendido,
-           coalesce(sum(t.dt) filter (where t.ignicion is false), 0)::bigint as apagado
+    select
+      t.placa,
+      count(*) as puntos,
+      coalesce(sum(t.dt) filter (where not t.apagado), 0)::bigint as encendido,
+      coalesce(sum(t.dt) filter (where t.apagado), 0)::bigint
+        + coalesce(sum(
+            case when t.hipotesis_apagado then
+              greatest(0, floor(extract(epoch from (least(t.fecha, t.fin) - greatest(t.prev, t.ini))))::bigint)
+            else 0 end
+          ), 0)::bigint as apagado,
+      coalesce(sum(
+        case when t.hipotesis_apagado then
+          greatest(0, floor(extract(epoch from (least(t.fecha, t.fin) - greatest(t.prev, t.ini))))::bigint)
+        else 0 end
+      ), 0)::bigint as apagado_hipotesis
     from tramos t
     group by t.placa
   ),
@@ -206,13 +255,11 @@ as $$
                'hasta', least(t.fecha, t.fin),
                'segundos', greatest(0, floor(extract(epoch from (
                  least(t.fecha, t.fin) - greatest(t.prev, t.ini)
-               )))::bigint)
+               )))::bigint),
+               'hipotesis_apagado', t.hipotesis_apagado
              )
              order by t.fecha
-           ) filter (
-             where t.prev is not null
-               and extract(epoch from (t.fecha - t.prev)) > t.umbral
-           ) as huecos
+           ) filter (where t.prev is not null and extract(epoch from (t.fecha - t.prev)) > t.umbral) as huecos
     from tramos t
     group by t.placa
   )
@@ -222,6 +269,7 @@ as $$
     coalesce(a.puntos, 0) as puntos,
     coalesce(a.encendido, 0) as encendido_seg,
     coalesce(a.apagado, 0) as apagado_seg,
+    coalesce(a.apagado_hipotesis, 0) as apagado_hipotesis_seg,
     greatest(0, r.total - coalesce(a.encendido, 0) - coalesce(a.apagado, 0))::bigint as sin_senal_seg,
     r.total as total_seg,
     case when r.total > 0

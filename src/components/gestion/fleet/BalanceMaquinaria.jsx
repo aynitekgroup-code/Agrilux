@@ -114,7 +114,7 @@ export default function BalanceMaquinaria({ empresaId }) {
             <tr className="border-b border-slate-100 hover:bg-emerald-50/50">
               <td className="px-3 py-2 font-semibold text-slate-900">{f.unidad || f.placa}</td>
               <td className="px-3 py-2 tabular-nums text-emerald-700">{fmt(f.encendido_seg)}</td>
-              <td className="px-3 py-2 tabular-nums text-rose-700">{fmt(f.apagado_seg)}</td>
+              <td className="px-3 py-2 tabular-nums text-rose-700">{fmt(f.apagado_seg)}{f.apagado_hipotesis_seg > 0 ? <span className="block text-[10px] text-blue-700">Incluye {fmt(f.apagado_hipotesis_seg)} hipotético</span> : null}</td>
               <td className="px-3 py-2 tabular-nums text-amber-700">{fmt(f.sin_senal_seg)}</td>
               <td className="px-3 py-2 tabular-nums font-semibold">{fmt(f.total_seg)}</td>
               <td className="px-3 py-2 tabular-nums">{f.cobertura_pct} %</td>
