@@ -41,7 +41,22 @@ test('Hunter: consulta un día por equipo y conserva el recorrido separado', asy
   await assert.rejects(() => leerRecorridoHunter('u', 'p', { equipo: '123', dia: '2026-02-30' }, fetchFn), /inválidos/);
 });
 
-test('Hunter conserva puntos sin agrupar si falla el resumen agrupado', async () => {
+test('Hunter: equipo sin reporte ese día devuelve vacío, no error', async () => {
+  const llamadas = [];
+  const fetchFn = async (url, opts) => {
+    llamadas.push({ url, opts });
+    if (llamadas.length === 1) return respuesta(200, ['sid=a; Path=/'], null);
+    if (llamadas.length === 2) return respuesta(302, ['sid=b; Path=/'], null);
+    return respuesta(200, [], {});
+  };
+  const captura = await leerRecorridoHunter('u', 'p', { equipo: '123', dia: '2026-11-25' }, fetchFn, { soloPuntos: true });
+  assert.deepEqual(captura.recorrido.data, []);
+  assert.equal(prepararRecorrido(captura).puntos.length, 0);
+  // soloPuntos evita la segunda llamada (resumen agrupado).
+  assert.equal(llamadas.length, 3);
+});
+
+test('Hunter: conserva puntos sin agrupar si falla el resumen agrupado', async () => {
   let n = 0;
   const datos = await leerRecorridoHunter('u', 'p', { equipo: '123', dia: '2026-11-25' }, async () => {
     n++;

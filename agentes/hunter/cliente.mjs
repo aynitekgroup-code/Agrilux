@@ -78,7 +78,10 @@ export async function leerRecorridoHunter(usuario, password, { equipo, dia }, fe
     let datos;
     try { datos = await respuesta.json(); } catch { throw errorHunter('Hunter no devolvió un recorrido JSON válido.', 'recorrido'); }
     const recorrido = datos?.[String(equipo)];
-    if (!recorrido || !Array.isArray(recorrido.data)) throw errorHunter('Hunter no devolvió el recorrido esperado para el equipo.', 'recorrido');
+    // Hunter no incluye `data` (o no incluye la clave) cuando el equipo no tuvo
+    // reportes ese día: es un día sin datos, no un error de consulta.
+    if (!recorrido) return { data: [], data_trips: [] };
+    if (!Array.isArray(recorrido.data)) return { ...recorrido, data: [] };
     return recorrido;
   }
   // Un reintento ante timeout o 5xx del proveedor: la consulta es de solo
