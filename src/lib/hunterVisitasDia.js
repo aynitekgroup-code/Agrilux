@@ -31,7 +31,7 @@ export async function leerVisitasHunterDia(empresaId, { desdeDia, hastaDia, onPr
     supabase.from('agrotrack_hunter_areas').select('equipo_id,area').eq('empresa_id', empresaId).limit(1000),
   ]);
   if (errUnidades) throw new Error('No se pudo cargar el padrón Hunter.');
-  if (!unidades?.length) return { visitas: [], tabla: [], errores: [] };
+  if (!unidades?.length) throw new Error('No hay unidades Hunter disponibles para esta empresa.');
   const validas = (geocercas || []).filter((g) => ['Polygon', 'MultiPolygon'].includes(g.geometria?.type) && Array.isArray(g.geometria?.coordinates));
   if (!validas.length) throw new Error('No hay geocercas activas con geometría disponible.');
   const areaPorEquipo = new Map((areas || []).map((a) => [a.equipo_id, a.area]));
@@ -70,5 +70,11 @@ export async function leerVisitasHunterDia(empresaId, { desdeDia, hastaDia, onPr
     }
   }
   await Promise.all([trabajador(), trabajador(), trabajador()]);
+  if (cancelado()) return { visitas: [], tabla: [], errores };
+  // Si no se pudo consultar ni una unidad, el problema es de configuración
+  // (función no desplegada, credenciales o sesión), no de datos.
+  if (!visitas.length && errores.length && errores.length >= total) {
+    throw new Error('Todas las consultas a Hunter fallaron. Revisa que la Edge Function hunter-recorrido esté desplegada y que la sesión de Hunter siga vigente.');
+  }
   return { visitas, tabla: tablaDesdeVisitas(visitas), errores };
 }
