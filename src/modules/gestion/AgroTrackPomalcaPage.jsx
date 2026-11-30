@@ -483,7 +483,7 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
           </div>
           <div className="flex gap-2" aria-label="Proveedor del mapa">{[['zonar', 'Zonar'], ['hunter', 'Hunter 360']].map(([id, nombre]) => <button key={id} type="button" aria-pressed={proveedorMapa === id} onClick={() => setProveedorMapa(id)} className={`rounded-lg border px-4 py-2 text-sm font-semibold ${proveedorMapa === id ? 'bg-forest text-white' : 'bg-white text-emerald-800'}`}>{nombre}</button>)}</div>
           <ErrorBoundary mensaje="No se pudo dibujar el mapa. Revisa la sección y pulsa Reintentar.">
-            {proveedorMapa === 'hunter' ? <HunterMapa empresaId={empresa_activa_id} /> :
+            {proveedorMapa === 'hunter' ? <HunterMapa empresaId={empresa_activa_id} userId={user?.id} canImport={puedeImportarGeocercas} canDelete={puedeEliminarGeocercas} /> :
             <FleetMap
               empresaId={empresa_activa_id}
               actualizarMapaCada={actualizarMapaCada}
