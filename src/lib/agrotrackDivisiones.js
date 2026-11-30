@@ -12,18 +12,27 @@
  */
 
 const DIVISIONES_EQUIVALENTES = new Map([
-  ['pamp', 'Pampagrande'],
-  ['pampagrande', 'Pampagrande'],
-  ['pom1', 'Pomalca 1'],
-  ['pomalca1', 'Pomalca 1'],
-  ['pomalca 1', 'Pomalca 1'],
-  ['pom2', 'Pomalca 2'],
-  ['pomalca2', 'Pomalca 2'],
-  ['pomalca 2', 'Pomalca 2'],
-  ['sal-sip', 'Saltur - Sipan'],
-  ['saltur-sipan', 'Saltur - Sipan'],
-  ['saltur sipan', 'Saltur - Sipan'],
-  ['saltur - sipan', 'Saltur - Sipan'],
+  ['pamp', 'Division Pamp'],
+  ['pampagrande', 'Division Pamp'],
+  ['division pamp', 'Division Pamp'],
+  ['pom1', 'Division Pom1'],
+  ['pomalca1', 'Division Pom1'],
+  ['pomalca 1', 'Division Pom1'],
+  ['division pom1', 'Division Pom1'],
+  ['pom2', 'Division Pom2'],
+  ['pomalca2', 'Division Pom2'],
+  ['pomalca 2', 'Division Pom2'],
+  ['division pom2', 'Division Pom2'],
+  ['sal-sip', 'Division Sal-Sip'],
+  ['saltur-sipan', 'Division Sal-Sip'],
+  ['saltur sipan', 'Division Sal-Sip'],
+  ['saltur - sipan', 'Division Sal-Sip'],
+  ['division sal-sip', 'Division Sal-Sip'],
+]);
+
+/** Columnas de división resaltadas en la tabla dinámica (como el Excel). */
+export const DIVISIONES_RESALTADAS = new Set([
+  'Division Pamp', 'Division Pom1', 'Division Pom2', 'Division Sal-Sip',
 ]);
 
 /** Normaliza division/nombre con la misma regla que el SQL de Supabase. */

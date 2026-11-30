@@ -153,7 +153,9 @@ export async function obtenerLotesFlota(
   const enVivo = () => llamarRpc('agrotrack_lotes_flota', params, 'No se pudo cargar el tiempo en cada lote');
   const sinFranja = !horaDesde && !horaHasta;
 
-  if (desde && hasta && sinFranja && rangoDeDiasCompletos(desde, hasta)) {
+  // Con una sola placa la consulta en vivo es pequeña y SÍ trae km/puntos;
+  // con toda la flota se usa el respaldo guardado (sin km: se muestra «Sin dato»).
+  if (desde && hasta && sinFranja && rangoDeDiasCompletos(desde, hasta) && !placa) {
     try {
       const filas = await desdeVisitas();
       if (filas.length) return filas;

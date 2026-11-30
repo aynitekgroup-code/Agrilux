@@ -24,7 +24,7 @@ as $$
   with visitas as materialized (
     select v.*,
       greatest(v.entrada, p_desde) as inicio,
-      least(coalesce(v.salida, v.entrada + v.duracion_segundos * interval '1 second'), p_hasta) as fin
+      least(coalesce(v.salida, v.entrada + v.duracion_segundos * interval '1 second'), p_hasta, now()) as fin
     from public.agrotrack_visitas_dia v
     where (select public.onboarding_es_miembro(p_empresa_id))
       and p_hasta > p_desde

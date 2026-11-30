@@ -19,6 +19,7 @@ import VehicleList from '../../components/gestion/fleet/VehicleList';
 import FleetReports from '../../components/gestion/fleet/FleetReports';
 import HunterReports from '../../components/gestion/fleet/HunterTablaDiaria';
 import HunterActividad from '../../components/gestion/fleet/HunterActividad';
+import HunterVelocidades from '../../components/gestion/fleet/HunterVelocidades';
 import FleetKilometrosDiarios from '../../components/gestion/fleet/FleetKilometrosDiarios';
 import MenuReportes, { GRUPOS } from '../../components/gestion/fleet/MenuReportes';
 import HunterEstadoVivo from '../../components/gestion/fleet/HunterEstadoVivo';
@@ -519,6 +520,7 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
           {reporteActivo === 'hunter-actividad' && <div id="hunter-actividad" className="scroll-mt-24"><HunterActividad empresaId={empresa_activa_id} /></div>}
           {reporteActivo === 'hunter-status' && <div id="hunter-status" className="scroll-mt-24"><HunterEstadoVivo empresaId={empresa_activa_id} /></div>}
           {reporteActivo === 'hunter-sin-reportar' && <div id="hunter-sin-reportar" className="scroll-mt-24"><HunterSinReportar empresaId={empresa_activa_id} /></div>}
+          {reporteActivo === 'hunter-velocidades' && <div id="hunter-velocidades" className="scroll-mt-24"><HunterVelocidades empresaId={empresa_activa_id} /></div>}
           {reporteActivo === 'hunter-reportes' && <div id="hunter-reportes" className="scroll-mt-24"><FleetTablaDiariaGeocercas empresaId={empresa_activa_id} fuente="hunter" vehicles={[]} /></div>}
           {reporteActivo === 'hunter-detalle' && <div id="hunter-detalle" className="scroll-mt-24"><HunterReports empresaId={empresa_activa_id} /></div>}
           </div>}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   CalendarDays,
@@ -23,6 +23,7 @@ import {
 } from '../../../lib/agrotrackReportesGeocerca';
 import {
   asegurarVisitasCalculadas,
+  filtrarVisitasPorRango,
   leerVisitasDia,
   partesLima,
   codigoArea,
@@ -35,7 +36,7 @@ import {
 } from '../../../lib/agrotrackFlota';
 import { useRango, ControlesRango, CuerpoEstado, numero, useLimiteFilas, BotonVerMas, BotonActualizarAhora, useFiltroUnidadGrupo, ControlesFiltroUnidadGrupo, filtrarFilasPorPlaca, AvisoUnidadesSinTelemetria } from './reportesComunes';
 import { normalizarPlaca } from '../../../lib/agrotrackGrupos';
-import { agruparPorDivision, aplanarGrupos, nombreDivision, normalizarDivision } from '../../../lib/agrotrackDivisiones';
+import { agruparPorDivision, aplanarGrupos, nombreDivision, normalizarDivision, DIVISIONES_RESALTADAS } from '../../../lib/agrotrackDivisiones';
 import {
   crearSeleccion,
   todosMarcados,
@@ -45,6 +46,7 @@ import {
   pasaFiltro,
 } from '../../../lib/filtrosPivot';
 import { armarContextoReporte } from '../../../lib/reportesIa';
+import { listarGeocercas } from '../../../lib/agrotrackGeocercas';
 import { llamarIaGestion } from '../../../lib/agrotrackIa';
 
 /**
@@ -403,10 +405,10 @@ function construirTablaDinamica(permanencias, columnasMode, valor) {
 }
 
 const LABEL_COLS = [
-  { label: 'Meses', width: 76, campo: 'mes' },
-  { label: 'Fecha de entrada', width: 108, campo: 'fecha' },
-  { label: 'Area Cod', width: 106, campo: 'area' },
-  { label: 'Placa', width: 98, campo: 'placa' },
+  { label: 'Mes', width: 58, campo: 'mes' },
+  { label: 'Fecha', width: 78, campo: 'fecha' },
+  { label: 'Area Cod', width: 80, campo: 'area' },
+  { label: 'Placa', width: 72, campo: 'placa' },
 ];
 const LABEL_OFFSETS = LABEL_COLS.reduce((acc, col, i) => {
   acc.push(i === 0 ? 0 : acc[i - 1] + LABEL_COLS[i - 1].width);
@@ -685,6 +687,8 @@ function TablaDinamicaLotes({ permanencias, columnasMode, valor }) {
 
   const etiquetaValor = VALORES_PIVOT.find((v) => v.id === valor)?.label || 'Duración';
   const celda = (valorCelda) => (valorCelda ? <span className="tabular-nums">{numero(valorCelda, 2)}</span> : null);
+  // Las columnas de división se resaltan como en el Excel del Ing. Carlos.
+  const claseColumna = (col, base) => `${base}${DIVISIONES_RESALTADAS.has(col) ? ' bg-emerald-50/70' : ''}`;
   const sticky = (i, z = 10) => ({
     position: 'sticky',
     left: `${LABEL_OFFSETS[i]}px`,
@@ -770,12 +774,16 @@ function TablaDinamicaLotes({ permanencias, columnasMode, valor }) {
             {columnas.map((col) => (
               <th
                 key={col}
-                className="min-w-[84px] max-w-[112px] border-r border-emerald-300/70 px-2 py-2 text-center align-bottom text-[11px] font-bold leading-tight whitespace-normal"
+                className={`min-w-[62px] max-w-[86px] border-r px-1 py-1.5 text-center align-bottom text-[10px] font-bold leading-tight whitespace-normal ${
+                  DIVISIONES_RESALTADAS.has(col)
+                    ? 'bg-emerald-400/70 text-emerald-950 border-emerald-500/60'
+                    : 'border-emerald-300/70'
+                }`}
               >
                 {col}
               </th>
             ))}
-            <th className="min-w-[84px] px-2 py-2 text-center align-bottom text-[11px] font-bold leading-tight whitespace-normal">
+            <th className="min-w-[70px] px-1 py-1.5 text-center align-bottom text-[10px] font-bold leading-tight whitespace-normal">
               Total general
             </th>
           </tr>
@@ -802,7 +810,7 @@ function TablaDinamicaLotes({ permanencias, columnasMode, valor }) {
                         <td style={sticky(2)} className="bg-slate-50 px-2 py-1.5 truncate">{area.area}</td>
                         <td style={sticky(3)} className="bg-slate-50 px-2 py-1.5" />
                         {columnas.map((col) => (
-                          <td key={col} className="border-r border-slate-100 px-2 py-1.5 text-center tabular-nums">
+                          <td key={col} className={claseColumna(col, 'border-r border-slate-100 px-1.5 py-1 text-center tabular-nums')}>
                             {celda(area.totalesCol.get(col))}
                           </td>
                         ))}
@@ -815,11 +823,11 @@ function TablaDinamicaLotes({ permanencias, columnasMode, valor }) {
                           <td style={sticky(2)} className="bg-white px-2 py-1.5" />
                           <td style={sticky(3)} className="bg-white px-2 py-1.5 whitespace-nowrap font-medium text-slate-700">{fila.placa}</td>
                           {columnas.map((col) => (
-                            <td key={col} className="border-r border-slate-100 px-2 py-1.5 text-center">
+                            <td key={col} className={claseColumna(col, 'border-r border-slate-100 px-1.5 py-1 text-center')}>
                               {celda(fila.celdas.get(col))}
                             </td>
                           ))}
-                          <td className="px-2 py-1.5 text-right font-semibold">{celda(fila.totalFila)}</td>
+                          <td className="px-1.5 py-1 text-right font-semibold">{celda(fila.totalFila)}</td>
                         </tr>
                       ))}
                     </React.Fragment>
@@ -1049,8 +1057,10 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
       <td className="px-3 py-2 text-right font-bold text-slate-800">
         {formatearDuracion(fila.permanencia_segundos)}
       </td>
-      <td className="px-3 py-2 text-right">{numero(fila.km_recorridos, 1)}</td>
-      <td className="px-3 py-2 text-right text-slate-500">{numero(fila.puntos, 0)}</td>
+      <td className="px-3 py-2 text-right">
+        {fila.km_recorridos == null ? <span className="text-slate-400">Sin dato</span> : numero(fila.km_recorridos, 2)}
+      </td>
+      <td className="px-3 py-2 text-right text-slate-500">{fila.puntos == null ? '—' : numero(fila.puntos, 0)}</td>
       <td className="px-3 py-2 text-right">
         {fila.vel_max_kmh == null ? '—' : `${numero(fila.vel_max_kmh, 0)} km/h`}
       </td>
@@ -1060,6 +1070,13 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
     setDescargaError(null);
     setDescargando(true);
     try {
+      // En la vista "Tabla dinámica" el Excel sale con el mismo diseño y los
+      // mismos nombres que el reporte del Ing. Carlos (Área + Division Pamp…).
+      if (vista === 'dinamica' && permanencias.length) {
+        const { exportarTablaDinamicaLotesExcel } = await import('../../../lib/exportExcelReportes');
+        exportarTablaDinamicaLotesExcel(permanencias, { columnasMode: columnas, valor, rangoTexto });
+        return;
+      }
       // El Excel no se arma desde las filas agregadas de la pantalla: la RPC
       // devuelve cada permanencia individual, ya recortada al rango y en hora
       // de Perú, para que la tabla dinámica sume las horas correctamente.
@@ -1384,9 +1401,28 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
   const [rangoTexto, setRangoTexto] = useState('');
   const [intento, setIntento] = useState(0);
   const [descargaError, setDescargaError] = useState(null);
-  // Geocercas vistas en cualquier carga: el selector NO pierde las opciones
-  // al filtrar (no hay RPC de listado; se arma con los datos reales).
+  // Geocercas del catálogo (todas, incluida "San Luis III") + las vistas en la
+  // carga. El desplegable no debe limitarse a las que tuvieron visitas.
   const [geocercasVistas, setGeocercasVistas] = useState([]);
+  const [catalogoGeocercas, setCatalogoGeocercas] = useState([]);
+  const [cargandoCatalogo, setCargandoCatalogo] = useState(false);
+  const cargarCatalogo = useCallback(async () => {
+    if (!empresaId) return;
+    setCargandoCatalogo(true);
+    try {
+      const todas = await listarGeocercas(empresaId);
+      setCatalogoGeocercas((todas || []).map((g) => String(g?.nombre || '').trim()).filter(Boolean));
+    } catch {
+      setCatalogoGeocercas([]);
+    } finally {
+      setCargandoCatalogo(false);
+    }
+  }, [empresaId]);
+  useEffect(() => { cargarCatalogo(); }, [cargarCatalogo]);
+  const opcionesGeocerca = useMemo(
+    () => [...new Set([...catalogoGeocercas, ...geocercasVistas])].sort((a, b) => a.localeCompare(b, 'es')),
+    [catalogoGeocercas, geocercasVistas],
+  );
   // Avance del cálculo de las visitas que falten guardar (placa por placa).
   const [progreso, setProgreso] = useState(null);
   const [avisos, setAvisos] = useState([]);
@@ -1713,16 +1749,19 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
             opcionesGrupos={opcionesGrupos}
             gruposInfo={gruposInfo}
           />
-          {geocercasVistas.length ? (
+          {opcionesGeocerca.length ? (
             <label className="min-w-0">
-              <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">Geocerca</span>
+              <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">
+                Geocerca · {opcionesGeocerca.length} en el catálogo
+                <button type="button" onClick={cargarCatalogo} disabled={cargandoCatalogo} className="ml-1 underline disabled:opacity-50" title="Volver a sincronizar el catálogo de geocercas">Refrescar</button>
+              </span>
               <select
                 value={geocerca}
                 onChange={(e) => setGeocerca(e.target.value)}
                 className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
               >
-                <option value="">Todas</option>
-                {geocercasVistas.map((g) => (
+                <option value="">Todas las geocercas</option>
+                {opcionesGeocerca.map((g) => (
                   <option key={g} value={g}>{g}</option>
                 ))}
               </select>

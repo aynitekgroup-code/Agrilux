@@ -493,6 +493,13 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
   // proveedor='hunter' reutiliza este mismo mapa con datos de Hunter (mismo
   // aspecto, mismos controles): solo cambia la fuente de estado y recorrido.
   const esHunter = proveedor === 'hunter';
+  // Mientras hay un popup abierto no se congelan las posiciones: así la ventana
+  // no se cierra sola cuando llega la actualización periódica.
+  const popupAbierto = useRef(false);
+  const [popupVersion, setPopupVersion] = useState(0);
+  const vehiculosCongelados = useRef(vehicles);
+  if (!popupAbierto.current) vehiculosCongelados.current = vehicles;
+  const vehiclesVisibles = popupAbierto.current ? vehiculosCongelados.current : vehicles;
   const esEscritorio = useEscritorio();
   const [rawGeofences, setRawGeofences] = useState([]);
   const [loading, setLoading] = useState(Boolean(empresaId));
@@ -706,12 +713,12 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
   // localizador, la tabla de coordenadas y los marcadores usan ESTA lista,
   // así "una fila por marcador visible" es literal.
   const vehiclesConPosicion = useMemo(
-    () => vehicles.filter((vehicle) => (
+    () => vehiclesVisibles.filter((vehicle) => (
       vehicle?.lat != null && vehicle?.lng != null
       && Number.isFinite(Number(vehicle.lat)) && Number.isFinite(Number(vehicle.lng))
       && Number(vehicle.lat) !== 0 && Number(vehicle.lng) !== 0
     )),
-    [vehicles],
+    [vehiclesVisibles, popupVersion],
   );
 
   // Padrón maestro de unidades (agrotrack_vehiculos) para el recorrido.
@@ -2893,7 +2900,14 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
                     máquina al hacer clic. Se pintan solo los campos que
                     existan: sirve igual para datos reales (placa, modelo,
                     estado, velocidad, km, último evento) que para la demo. */}
-                <Popup className="fleet-unit-popup" maxWidth={260} autoPan={false}>
+                <Popup
+                  className="fleet-unit-popup"
+                  maxWidth={260}
+                  autoPan={false}
+                  closeButton
+                  onOpen={() => { popupAbierto.current = true; }}
+                  onClose={() => { popupAbierto.current = false; setPopupVersion((v) => v + 1); }}
+                >
                   <div className="text-[12px] leading-snug space-y-1.5 min-w-[200px]">
                     <p className="font-bold text-slate-900 text-[13px]">{vehicle.placa}</p>
                     <p className="text-slate-600">{vehicle.descripcion || vehicle.modelo || '—'}</p>

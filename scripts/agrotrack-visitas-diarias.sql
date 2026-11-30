@@ -529,7 +529,7 @@ as $$
     select
       x.placa, x.geocerca, x.continua_dia_anterior, x.entrada,
       greatest(x.entrada, p_desde)                         as ini,
-      least(coalesce(x.salida, x.entrada), p_hasta)        as fin,
+      least(coalesce(x.salida, x.entrada), p_hasta, now())        as fin,
       greatest(coalesce(x.duracion_segundos, 0), 1)        as dur,
       x.apagado_segundos, x.ralenti_segundos, x.viaje_segundos
     from public.agrotrack_visitas_dia x

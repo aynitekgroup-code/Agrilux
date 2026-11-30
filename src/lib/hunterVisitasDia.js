@@ -52,8 +52,21 @@ export async function leerVisitasHunterDia(empresaId, { desdeDia, hastaDia, onPr
       if (indice >= total) return;
       const { dia, unidad } = tareas[indice];
       try {
-        const { data, error } = await supabase.functions.invoke('hunter-recorrido', { body: { equipo: unidad.equipo_id, dia, soloPuntos: true } });
-        if (error) throw error;
+        // Reintentos con espera creciente: el portal a veces tarda o corta la
+        // sesión (502/timeout). Un fallo puntual no debe dejar la unidad en 0.
+        let data = null;
+        let ultimoError = null;
+        for (let intento = 0; intento < 3 && !data; intento += 1) {
+          // eslint-disable-next-line no-await-in-loop
+          const r = await supabase.functions.invoke('hunter-recorrido', { body: { equipo: unidad.equipo_id, dia, soloPuntos: true } });
+          if (!r.error && r.data) data = r.data;
+          else ultimoError = r.error || new Error('Hunter no devolvió datos.');
+          if (!data && intento < 2) {
+            // eslint-disable-next-line no-await-in-loop
+            await new Promise((resolver) => setTimeout(resolver, 500 * (intento + 1)));
+          }
+        }
+        if (!data) throw ultimoError || new Error('Hunter no devolvió datos.');
         const recorrido = prepararRecorrido(data);
         const ahora = Date.now();
         const puntos = recorrido.puntos.filter((p) => Date.parse(p.fecha) <= ahora);

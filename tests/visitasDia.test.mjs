@@ -51,11 +51,11 @@ test('columnas por división: agrupa los campos como Zonar', () => {
     },
   });
 
-  assert.deepEqual(m.geocercas, ['Distrito Pomalca', 'Pomalca 1', 'Pomalca 2']);
-  assert.equal(m.filas.find((f) => f.placa === 'A').valores['Pomalca 1'], 5400);
-  assert.equal(m.filas.find((f) => f.placa === 'B').valores['Pomalca 2'], 600);
-  assert.equal(m.totales['Pomalca 1'], 5400);
-  assert.equal(m.totales['Pomalca 2'], 600);
+  assert.deepEqual(m.geocercas, ['Distrito Pomalca', 'Division Pom1', 'Division Pom2']);
+  assert.equal(m.filas.find((f) => f.placa === 'A').valores['Division Pom1'], 5400);
+  assert.equal(m.filas.find((f) => f.placa === 'B').valores['Division Pom2'], 600);
+  assert.equal(m.totales['Division Pom1'], 5400);
+  assert.equal(m.totales['Division Pom2'], 600);
   assert.equal(m.totales['Distrito Pomalca'], 900);
   assert.equal(m.totalGeneral, 6900);
 });
@@ -81,5 +81,5 @@ test('por geocerca de campo no agrupa divisiones (compatibilidad)', () => {
     divisionPorGeocerca: { 'San Carlos A': 'Pomalca 1', 'Boris B': 'Pomalca 1' },
   });
   assert.deepEqual(m.geocercas, ['Boris B', 'San Carlos A']);
-  assert.equal(m.totales['Pomalca 1'], undefined);
+  assert.equal(m.totales['Division Pom1'], undefined);
 });

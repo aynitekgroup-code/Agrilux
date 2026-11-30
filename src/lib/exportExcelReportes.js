@@ -15,6 +15,7 @@
 import * as XLSX from 'xlsx';
 import { formatearFechaLarga } from './agrotrackFlota';
 import { codigoArea } from './agrotrackVisitasDia';
+import { normalizarDivision } from './agrotrackDivisiones';
 import { ETIQUETAS_ESTADO_GEO } from './estadoGeocerca';
 
 /** Geocerca asignada de la unidad: la actual (RPC, PostGIS) o la última
@@ -464,6 +465,104 @@ export function exportarTablaDinamicaGeocercasExcel(visitas, {
 
   const nombre = desdeDia === hastaDia ? desdeDia : `${desdeDia}_a_${hastaDia}`;
   XLSX.writeFile(wb, `Agrilux_Geocercas_Todas_Unidades_${nombre}.xlsx`);
+}
+
+/**
+ * Excel de la tabla dinámica "Tiempo en cada lote" (mismo diseño que el Excel
+ * del Ing. Carlos): Mes > Fecha de entrada > Area Cod > Placa, columnas por
+ * división (Division Pamp / Pom1 / Pom2 / Sal-Sip) y totales por área, día,
+ * mes y general.
+ */
+export function exportarTablaDinamicaLotesExcel(permanencias, {
+  columnasMode = 'division', valor = 'duracion_segundos', rangoTexto = '',
+} = {}) {
+  const etiquetaValor = ({ duracion_segundos: 'Duración', apagado_segundos: 'Apagado', ralenti_segundos: 'Ralentí', viaje_segundos: 'Viajando' })[valor] || 'Duración';
+  const columnaDe = (f) => (columnasMode === 'division'
+    ? normalizarDivision(f?.division, f?.geocerca) || 'Sin división'
+    : String(f?.geocerca || f?.nombre || '').trim() || 'Sin geocerca');
+  const valorDe = (f) => Math.round((Number(f?.[valor] || 0) / 3600) * 10000) / 10000;
+  const fechaDe = (f) => String(f?.dia || '').trim().slice(0, 10);
+
+  const columnasSet = new Set();
+  const porDia = new Map();
+  for (const f of permanencias || []) {
+    const fecha = fechaDe(f);
+    const col = columnaDe(f);
+    if (!fecha || !col) continue;
+    columnasSet.add(col);
+    if (!porDia.has(fecha)) porDia.set(fecha, new Map());
+    const areas = porDia.get(fecha);
+    const area = codigoArea(f?.unidad, f?.placa) || '—';
+    if (!areas.has(area)) areas.set(area, new Map());
+    const placas = areas.get(area);
+    const placa = String(f?.placa || '').trim() || 'Sin placa';
+    if (!placas.has(placa)) placas.set(placa, new Map());
+    const celdas = placas.get(placa);
+    celdas.set(col, (celdas.get(col) || 0) + valorDe(f));
+  }
+  const columnas = [...columnasSet].sort((a, b) => a.localeCompare(b, 'es'));
+
+  const wb = XLSX.utils.book_new();
+  const aoa = [[`REPORTE DIARIO EN HORAS EN LAS GEOCERCAS · Suma de ${etiquetaValor} (h)`]];
+  aoa.push(['Mes', 'Fecha de entrada', 'Area Cod', 'Placa', ...columnas, 'Total general']);
+  const totales = new Map();
+  let totalGeneral = 0;
+
+  for (const fecha of [...porDia.keys()].sort()) {
+    const [anio, mes, dia] = fecha.split('-');
+    const etiquetaMes = `${MESES_CORTO[Number(mes) - 1] || mes} ${anio}`;
+    const etiquetaDia = `${Number(dia)}-${MESES_CORTO[Number(mes) - 1] || mes}`;
+    const areas = porDia.get(fecha);
+    const totalesDia = new Map();
+    let totalDia = 0;
+    for (const area of [...areas.keys()].sort((a, b) => a.localeCompare(b, 'es'))) {
+      const placas = areas.get(area);
+      const totalesArea = new Map();
+      let totalArea = 0;
+      for (const placa of [...placas.keys()].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }))) {
+        const celdas = placas.get(placa);
+        let totalFila = 0;
+        const fila = [etiquetaMes, etiquetaDia, area, placa];
+        for (const col of columnas) {
+          const v = celdas.get(col) || 0;
+          fila.push(v || null);
+          totalFila += v;
+          totalesDia.set(col, (totalesDia.get(col) || 0) + v);
+          totalesArea.set(col, (totalesArea.get(col) || 0) + v);
+          totales.set(col, (totales.get(col) || 0) + v);
+        }
+        fila.push(Math.round(totalFila * 10000) / 10000);
+        totalDia += totalFila;
+        totalArea += totalFila;
+        aoa.push(fila);
+      }
+      aoa.push([etiquetaMes, etiquetaDia, area, `Total ${area}`, ...columnas.map((c) => totalesArea.get(c) || null), Math.round(totalArea * 10000) / 10000]);
+    }
+    aoa.push([etiquetaMes, etiquetaDia, '', `Total ${etiquetaDia}`, ...columnas.map((c) => totalesDia.get(c) || null), Math.round(totalDia * 10000) / 10000]);
+    totalGeneral += totalDia;
+  }
+  aoa.push(['', '', '', 'Total general', ...columnas.map((c) => totales.get(c) || null), Math.round(totalGeneral * 10000) / 10000]);
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  for (let r = 2; r < aoa.length; r += 1) {
+    for (let c = 4; c < aoa[0].length; c += 1) {
+      const ref = XLSX.utils.encode_cell({ r, c });
+      if (ws[ref] && ws[ref].t === 'n') ws[ref].z = '0.00';
+    }
+  }
+  ws['!cols'] = [{ wch: 10 }, { wch: 12 }, { wch: 12 }, { wch: 16 }, ...columnas.map(() => ({ wch: 13 })), { wch: 13 }];
+  XLSX.utils.book_append_sheet(wb, ws, 'Reporte diario');
+
+  agregarCriterio(wb, [
+    { Concepto: 'Reporte', Detalle: 'Reporte diario en horas en las geocercas (Agrilux · réplica del Excel del Ing. Carlos)' },
+    { Concepto: 'Rango', Detalle: rangoTexto || 'Todo el periodo' },
+    { Concepto: 'Columnas', Detalle: columnasMode === 'division' ? 'Division Pamp / Pom1 / Pom2 / Sal-Sip' : 'Geocerca de campo' },
+    { Concepto: 'Valores', Detalle: `${etiquetaValor} en horas con 2 decimales` },
+    { Concepto: 'Fuente', Detalle: 'public.agrotrack_visitas_dia (respaldo diario de horas por máquina y geocerca)' },
+    { Concepto: 'Generado', Detalle: new Date().toLocaleString('es-PE') },
+  ]);
+  const nombre = rangoTexto ? rangoTexto.replace(/[^\d-]+/g, '_').slice(0, 40) : 'reporte';
+  XLSX.writeFile(wb, `Agrilux_Reporte_Diario_Geocercas_${nombre}.xlsx`);
 }
 
 /** "hace 12 h 30 min" para la hoja de detalle del estado por geocerca. */
