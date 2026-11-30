@@ -46,8 +46,9 @@ Deno.serve(async (req) => {
     }
     const resultado = await sincronizarDiaHunter(sb, empresa, usuario, password, dia, { offset, limite });
     return json({ ok: true, ...resultado });
-  } catch {
-    console.error('Hunter: fallo al sincronizar el día');
-    return json({ ok: false, error: 'No se pudo sincronizar el día.' }, 502);
+  } catch (e) {
+    // No registrar cuerpos, cookies ni errores inesperados del proveedor.
+    console.error('Hunter: fallo al sincronizar el día', e?.codigo || e?.message || 'desconocido');
+    return json({ ok: false, error: 'No se pudo sincronizar el día.', detalle: e?.codigo || e?.message || 'desconocido' }, 502);
   }
 });

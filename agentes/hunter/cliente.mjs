@@ -31,7 +31,7 @@ async function pedir(fetchFn, url, opciones = {}) {
   return respuesta;
 }
 
-export async function iniciarSesion(usuario, password, fetchFn) {
+export async function iniciarSesion(usuario, password, fetchFn = fetch) {
   if (!usuario || !password) throw errorHunter('Faltan credenciales Hunter.', 'credenciales');
   let cookies = [];
   try {
