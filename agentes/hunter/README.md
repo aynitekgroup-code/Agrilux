@@ -45,3 +45,15 @@ La deduplicación por source_key NO impide mezclar las mismas placas de Hunter y
 Zonar en los reportes existentes: por eso este módulo **no permite cargar**.
 El resumen oficial de Hunter debe compararse con cálculos propios antes de
 prometer paridad; las reglas de paradas dependen del equipo y configuración.
+
+## Muestreo periódico (histórico propio)
+
+`muestreo.mjs` prepara la fotografía de `/Moviles/getVehiculos` para guardarla:
+cada posición recibe un `punto_id` (la fecha/hora de Hunter) y se descartan las
+unidades sin fecha o con fecha claramente futura. No inicia sesión ni escribe en
+la base; lo hace la Edge Function `hunter-muestreo` con `service_role`.
+
+- Tabla e índice: `scripts/agrotrack-hunter-posiciones.sql`.
+- Cron cada 2 minutos: `scripts/cron-hunter-2min.sql`.
+- El histórico complementa la consulta por día (`hunter-recorrido`); no la
+  sustituye y no liquida horas. El resumen oficial sigue siendo el de Hunter.
