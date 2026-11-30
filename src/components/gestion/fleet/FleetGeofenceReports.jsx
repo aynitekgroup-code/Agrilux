@@ -80,7 +80,9 @@ function CardEventos({ empresaId, periodo, fuente, vehicles = [] }) {
     unidadesSinPosicion,
     placasFiltro,
   } = useFiltroUnidadGrupo({ vehicles, empresaId });
-  const [agrupar, setAgrupar] = useState('geocerca');
+  // Zonar reporta los eventos de geocerca DÍA POR DÍA; Agrilux los sumaba en
+  // una sola fila por geocerca. Por defecto se muestra diario, como Zonar.
+  const [agrupar, setAgrupar] = useState('dia');
   const [estado, setEstado] = useState('inactivo');
   const [filas, setFilas] = useState([]);
   const [error, setError] = useState(null);
@@ -164,7 +166,7 @@ function CardEventos({ empresaId, periodo, fuente, vehicles = [] }) {
           <div className="min-w-0">
             <h2 className="text-base font-bold text-slate-900">Entradas y salidas de geocerca</h2>
             <p className="text-xs text-slate-500">
-              Eventos de Zonar por geocerca, por día o por mes: entradas, salidas y unidades que entraron.
+              Eventos de Zonar por geocerca, por día o por mes: entradas, salidas y unidades que entraron. Por defecto, día por día (como Zonar).
             </p>
           </div>
           <div className="ml-auto flex items-center gap-2">
