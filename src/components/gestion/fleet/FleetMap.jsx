@@ -53,6 +53,7 @@ import { obtenerEstadoUnidadesFlota } from '../../../lib/agrotrackReportesGeocer
 import { obtenerEstadoVivo } from '../../../lib/agrotrackTiempoReal';
 import { describirPosicion } from '../../../lib/agrotrackReporteFilas.js';
 import { cargarGruposUnidades, guardarGrupoUnidad, listaGruposConocidos } from '../../../lib/agrotrackGrupos';
+import { cargarGruposHunter, cargarRecorridoHunter, leerEstadoHunterVivo } from '../../../lib/hunterMapaDatos';
 import { cargarPaginaRecorrido, planearPaginas, textoVentana } from '../../../lib/agrotrackMapaHistorico';
 import { STATUS_META } from './fleetTokens';
 import { supabase } from '../../../lib/supabase';
@@ -488,7 +489,10 @@ function AjustarTamanoMapa({ panelAbierto }) {
 // consume el FleetMap de Mapas al montarse.
 let solicitudRecorridoMapas = null;
 
-export default function FleetMap({ empresaId, userId, canImport = false, canDelete = false, vehicles = [], selectedId, onSelect, fuentePosiciones = 'demo', periodo = null, consolaVisible = false, mostrarTablasAlFinal = true, actualizarMapaCada = 30 * 1000, onActualizarMapaCada = null, errorUnidades = null, onReintentarUnidades = null, onIrAMapas = null, sateliteInicial = false }) {
+export default function FleetMap({ empresaId, userId, canImport = false, canDelete = false, vehicles = [], selectedId, onSelect, fuentePosiciones = 'demo', periodo = null, consolaVisible = false, mostrarTablasAlFinal = true, actualizarMapaCada = 30 * 1000, onActualizarMapaCada = null, errorUnidades = null, onReintentarUnidades = null, onIrAMapas = null, sateliteInicial = false, proveedor = 'zonar' }) {
+  // proveedor='hunter' reutiliza este mismo mapa con datos de Hunter (mismo
+  // aspecto, mismos controles): solo cambia la fuente de estado y recorrido.
+  const esHunter = proveedor === 'hunter';
   const esEscritorio = useEscritorio();
   const [rawGeofences, setRawGeofences] = useState([]);
   const [loading, setLoading] = useState(Boolean(empresaId));
@@ -1011,8 +1015,10 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
     }
     setEstadoCargando(true);
     setEstadoAviso('');
-    obtenerEstadoVivo(empresaId)
-      .catch(() => obtenerEstadoUnidadesFlota(empresaId, { desde: null, hasta: null }))
+    const leerEstado = esHunter
+      ? () => leerEstadoHunterVivo(empresaId)
+      : () => obtenerEstadoVivo(empresaId).catch(() => obtenerEstadoUnidadesFlota(empresaId, { desde: null, hasta: null }));
+    leerEstado()
       .then((filas) => {
         if (!cancelado) setEstadoUnidades(filas || []);
       })
@@ -1029,7 +1035,7 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
     return () => {
       cancelado = true;
     };
-  }, [empresaId, fuentePosiciones, periodo?.desde, periodo?.hasta]);
+  }, [empresaId, fuentePosiciones, periodo?.desde, periodo?.hasta, esHunter]);
 
   /* ----- VI: grupos editables de las unidades (RPC con fallback) ----- */
 
@@ -1045,7 +1051,8 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
     setGruposCargando(true);
     setGruposAviso('');
     setGruposError('');
-    cargarGruposUnidades(empresaId)
+    const leerGrupos = esHunter ? cargarGruposHunter : cargarGruposUnidades;
+    leerGrupos(empresaId)
       .then((resultado) => {
         if (cancelado) return;
         setGruposPorPlaca(resultado.grupos);
@@ -1058,7 +1065,7 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
     return () => {
       cancelado = true;
     };
-  }, [empresaId]);
+  }, [empresaId, esHunter]);
 
   /** Asigna (o quita, con texto vacío) el grupo de una placa: optimista. */
   const guardarGrupoDeUnidad = useCallback(async (placa, grupo) => {
@@ -1107,6 +1114,15 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
     setRutaRangoTexto('');
   }, [empresaId, selectedId]);
 
+  /** Carga UNA página (ventana del plan) de la fuente que corresponda. */
+  const cargarPaginaRuta = useCallback(async (id, pagina) => {
+    if (esHunter) {
+      const puntos = await cargarRecorridoHunter(empresaId, { equipo: id, desde: pagina.desde, hasta: pagina.hasta });
+      return { puntos, muestreada: false };
+    }
+    return cargarPaginaRecorrido(empresaId, { placa: id, pagina });
+  }, [empresaId, esHunter]);
+
   /** Carga UNA página (ventana del plan). En el navegador solo vive esa página. */
   const ejecutarPaginaRuta = useCallback(async (plan, indice) => {
     const ventana = plan?.paginas?.[indice - 1];
@@ -1114,10 +1130,7 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
     setRutaCargando(true);
     setRutaError('');
     try {
-      const { puntos, muestreada } = await cargarPaginaRecorrido(empresaId, {
-        placa: selectedId,
-        pagina: ventana,
-      });
+      const { puntos, muestreada } = await cargarPaginaRuta(selectedId, ventana);
       // Si mientras cargaba cambió la unidad, se descarta la respuesta vieja.
       if (selectedId === activePlacaRef.current) {
         setRutaPuntos(puntos || []);
@@ -1131,7 +1144,7 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
     } finally {
       setRutaCargando(false);
     }
-  }, [empresaId, selectedId]);
+  }, [empresaId, selectedId, cargarPaginaRuta]);
 
   // Carga TODO el recorrido dentro del rango elegido (todas las ventanas):
   // pide pagina por pagina y las fusiona; el navegador solo conserva el total
@@ -1162,10 +1175,7 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
       for (let i = 1; i <= plan.totalPaginas; i += 1) {
         const ventana = plan.paginas[i - 1];
         // eslint-disable-next-line no-await-in-loop
-        const { puntos, muestreada: llena } = await cargarPaginaRecorrido(empresaId, {
-          placa: selectedId,
-          pagina: ventana,
-        });
+        const { puntos, muestreada: llena } = await cargarPaginaRuta(selectedId, ventana);
         // Si cambió la unidad mientras cargaba, se descarta la respuesta.
         if (selectedId !== activePlacaRef.current) return;
         todos.push(...puntos);
@@ -1189,7 +1199,7 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
       setRutaCargando(false);
       setRutaProgreso(null);
     }
-  }, [empresaId, selectedId]);
+  }, [empresaId, selectedId, cargarPaginaRuta]);
 
   const cargarRecorrido = useCallback(async () => {
     return cargarRecorridoCon(rutaDesde, rutaHasta);
