@@ -26,3 +26,8 @@ Thumbs.db
 scripts/importar-datos.html
 scripts/importar-diagnosticos-restantes.html
 supabase/.temp/
+
+# Artefactos de revisión con geometrías reales de lotes.
+# El repositorio es público: no subir coordenadas de geocercas.
+docs/geocercas-ajuste-2026-12-01.html
+docs/geocercas-ajuste-2026-12-01.kml

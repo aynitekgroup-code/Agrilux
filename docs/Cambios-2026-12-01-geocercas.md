@@ -49,12 +49,32 @@ Las 11 quedaron con geometría válida (`ST_IsValid`), `geom` poblado y la subdi
 - Cambios y áreas: `public.agrotrack_geocercas_rediseno_20261201` (`redibujo`, `retranqueo`, `pendiente_revision`, `revertido`).
 - Script reproducible: `scripts/agrotrack-ajuste-geocercas-via-20261201.sql` (incluye rollback comentado).
 
-## 6. Resultados
+## 6. Resultados (noviembre, 1–30)
 
-_(Se completan cuando termina el recálculo de noviembre.)_
+Recálculo completo: **30/30 días OK** (el 14/11 necesitó 2 intentos).
 
-## 7. Consecuencia esperada
+| Métrica | Antes | Después | Cambio |
+|---|---:|---:|---:|
+| Visitas | 80 001 | 70 255 | −9 746 (−12,2 %) |
+| Visitas < 3 min | 47 656 | 38 476 | −9 180 |
+| % visitas < 3 min | 59,6 % | 54,8 % | −4,8 pp |
+| Horas registradas | 26 643,1 | 26 179,4 | −463,7 (−1,7 %) |
 
-Estos 11 lotes aportaban **10 786 visitas (91,9 % cortas)** pero solo **610 h de 26 643** (2,3 % del tiempo). Al quitar la franja de vía, sus visitas deben caer fuerte y las horas bajar poco: lo que desaparece es tiempo de tránsito, no de trabajo.
+En los 11 lotes ajustados:
 
-El porcentaje global de visitas cortas **no bajará a menos del 20 %** con este solo cambio: el resto del ruido está en Callejón, Cholocal, distritos (Pomalca, Saña, Pucalá), Estaciones y oficinas. Para eso faltan los pasos 3 y 4 del plan (redibujo manual y exclusión de distritos/oficinas del conteo).
+| Métrica | Antes | Después | Cambio |
+|---|---:|---:|---:|
+| Visitas | 10 786 | 1 041 | −90,3 % |
+| Visitas < 3 min | 9 910 | 730 | −92,6 % |
+| Horas | 609,9 | 146,1 | −76,0 % |
+
+Las horas que se pierden son, sobre todo, tiempo de tránsito lento sobre la vía (curvas, cruces, congestión), no trabajo. Los lotes donde sí había labor conservan sus horas: **San Juan 134,6 → 61,7 h** y **Laura IIC 44,7 → 24,6 h**. En los demás, la actividad registrada era casi toda tráfico.
+
+El **porcentaje global de visitas cortas baja de 59,6 % a 54,8 %**, no a menos del 20 %: el resto del ruido está en Callejón y Cholocal (pendientes de redibujo manual), distritos (Pomalca, Saña, Pucalá), Estaciones y oficinas. Para eso faltan los pasos siguientes (redibujo manual y exclusión de distritos/oficinas del conteo).
+
+## 7. Lectura para el cliente
+
+- Un vehículo que pasa por la carretera ya no cuenta como visita al lote.
+- Los lotes que antes mostraban cientos de visitas de 1–2 minutos ahora muestran pocas o ninguna: no se perdió trabajo, se dejó de contar el tráfico.
+- San Juan y Laura IIC siguen mostrando labor real, con menos ruido.
+
