@@ -1,0 +1,60 @@
+# Cambios 01/12/2026 — Ajuste de geocercas que contenían carretera
+
+**Estado:** aplicado en producción el 01/12/2026. Sin cambios de código: solo geometrías y datos. Respaldo y auditoría en base de datos (ver «Reversión»).
+
+## 1. Problema
+
+En noviembre el **59,6 % de las visitas duraba menos de 3 minutos**, pero esas visitas cortas solo explicaban el 4,4 % del tiempo. El reporte «Visitas (detalle)» mostraba mucho movimiento de 1–2 minutos que no correspondía a trabajo.
+
+La causa principal: varias geocercas incluían la vía pública. Dentro de esos polígonos, el **75–91 % de los puntos GPS iba a más de 20 km/h** (promedio 42–68 km/h) y la dirección dominante era LA-111, LA-116 o un camino sin nombre. Eran unidades (y tráfico) cruzando el lote, no trabajando.
+
+## 2. Método (con evidencia, no a ciegas)
+
+Para cada geocerca candidata:
+
+1. Se construyó el **corredor de vía** con los trazos GPS `>= 45 km/h` de los últimos 30 días, unidos y con buffer de 8 m.
+2. Se restó ese corredor del polígono (redibujo) o se aplicó un **retranqueo** (buffer negativo) cuando la vía va pegada al lindero.
+3. Se validó con los puntos del 25–30/11: de los que quedaban **fuera** de la geometría nueva, ¿qué porcentaje era tráfico (`> 25 km/h`)? Solo se aceptaron recortes con **73–88 %** de puntos excluidos rápidos.
+
+## 3. Cambios aplicados (11 geocercas)
+
+| Geocerca | Acción | Antes (ha) | Después (ha) | Recorte | Puntos excluidos >25 km/h |
+|---|---|---:|---:|---:|---:|
+| Huaca de Piedra III | Redibujo (vía) | 103,5 | 92,4 | −10,7 % | 88 % |
+| Higuerón Bajo B | Redibujo (vía) | 70,9 | 59,9 | −15,6 % | 53 % |
+| Laura IIC | Redibujo (vía) | 70,3 | 66,5 | −5,3 % | 72 % |
+| Rosalía I | Retranqueo 12 m | 132,1 | 125,5 | −4,9 % | 87 % |
+| Rosalía II | Retranqueo 8 m | 31,8 | 29,2 | −8,0 % | 82 % |
+| Abelardo A | Retranqueo 10 m | 65,0 | 61,6 | −5,2 % | 83 % |
+| Algodonal I | Retranqueo 10 m | 56,4 | 52,9 | −6,2 % | 80 % |
+| Algodonal IA | Retranqueo 8 m | 22,8 | 21,2 | −7,0 % | 75 % |
+| Zanjón IB | Retranqueo 12 m | 94,1 | 88,5 | −6,0 % | 88 % |
+| Medano | Retranqueo 12 m | 146,2 | 140,0 | −4,3 % | 73 % |
+| San Juan | Retranqueo 12 m | 109,8 | 104,4 | −4,9 % | 55 % |
+
+Las 11 quedaron con geometría válida (`ST_IsValid`), `geom` poblado y la subdivisión refrescada (1 159 fragmentos). Los tres redibujos son multipolígono porque la vía parte el lote en dos.
+
+## 4. Lo que NO se tocó (y por qué)
+
+- **Peñoncito**: se aplicó un retranqueo de 8 m y **se revirtió**. Lo que quedaba fuera iba a 17 km/h y solo el 19 % era `> 25 km/h`: no era vía, era trabajo de borde. Corregido a la geometría original.
+- **Callejón y Cholocal**: el recorte automático les quitaba 33,3 % y 23,7 % del área. Su polígono cruza una **red de caminos**, no una vía; el corte borraría trabajo real. Requieren redibujo manual con imagen satelital (quedan como `pendiente_revision`).
+- **San Miguel**: 87 % de sus puntos a menos de 30 m del borde y linda con Maicillo, Samán y San Miguel A. Candidato a retranqueo de 12 m en la próxima tanda.
+- **La Patera**: solo 90 puntos en 7 días; no hay evidencia suficiente.
+- **Distritos y oficinas**: no son lotes productivos; siguen sin cambios (pendiente excluirlos del conteo de visitas).
+- **49 geocercas sin `geom`**: siguen igual. El trigger solo calcula `geom` cuando `forma = 'poligono'`.
+
+## 5. Reversión y auditoría
+
+- Respaldo completo: `public.agrotrack_geocercas_respaldo_20261201` (178 filas).
+- Cambios y áreas: `public.agrotrack_geocercas_rediseno_20261201` (`redibujo`, `retranqueo`, `pendiente_revision`, `revertido`).
+- Script reproducible: `scripts/agrotrack-ajuste-geocercas-via-20261201.sql` (incluye rollback comentado).
+
+## 6. Resultados
+
+_(Se completan cuando termina el recálculo de noviembre.)_
+
+## 7. Consecuencia esperada
+
+Estos 11 lotes aportaban **10 786 visitas (91,9 % cortas)** pero solo **610 h de 26 643** (2,3 % del tiempo). Al quitar la franja de vía, sus visitas deben caer fuerte y las horas bajar poco: lo que desaparece es tiempo de tránsito, no de trabajo.
+
+El porcentaje global de visitas cortas **no bajará a menos del 20 %** con este solo cambio: el resto del ruido está en Callejón, Cholocal, distritos (Pomalca, Saña, Pucalá), Estaciones y oficinas. Para eso faltan los pasos 3 y 4 del plan (redibujo manual y exclusión de distritos/oficinas del conteo).
