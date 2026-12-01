@@ -13,7 +13,8 @@
  *      rango + la geocerca actual (polígono PostGIS que la contiene).
  *   4) agrotrack_visitas_geocerca_flota : una fila por visita (entrada y
  *      salida de cada polígono, estilo Zonar) con el desglose apagado /
- *      ralentí / viajando y la marca "abierta" de las que siguen dentro.
+ *      ralentí / viajando / sin reporte y la marca "abierta" de las que
+ *      siguen dentro.
  *   5) agrotrack_guardar_respaldo_visitas: guarda en una tabla el respaldo
  *      de las visitas de un rango (auditoría sin volver a calcular).
  *
@@ -296,7 +297,8 @@ export async function obtenerLimiteVelocidadFlota(
  * p_placa default null, p_geocerca default null). Los filtros opcionales solo
  * se envían cuando tienen valor (misma estrategia que agrotrack_lotes_flota).
  * @returns filas { placa, geocerca, entrada, salida, duracion_segundos,
- *                  apagado_segundos, ralenti_segundos, viaje_segundos, abierta }
+ *                  apagado_segundos, ralenti_segundos, viaje_segundos,
+ *                  sin_reporte_segundos, abierta }
  */
 export async function obtenerVisitasGeocerca(
   empresaId,

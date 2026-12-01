@@ -1379,9 +1379,9 @@ function visitaAbierta(f) {
 /**
  * Tarjeta 3 (FASE 4): "Visitas (detalle)" — una fila por visita dentro de
  * cada geocerca, al estilo del reporte de visitas de Zonar: entrada, salida
- * (o "En curso"), duración y el desglose apagado / ralentí / viajando, con
- * totales al pie. Incluye el respaldo del rango en la base y la "tabla del
- * día" (resumen por geocerca + detalle) para Excel.
+ * (o "En curso"), duración y el desglose apagado / ralentí / viajando /
+ * sin reporte, con totales al pie. Incluye el respaldo del rango en la base
+ * y la "tabla del día" (resumen por geocerca + detalle) para Excel.
  */
 function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
   const { rango, setRango, dia, setDia, mes, setMes, desdeHora, setDesdeHora, hastaHora, setHastaHora, consulta, pendienteDeFecha } = useRango(periodo);
@@ -1509,6 +1509,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
       apagado: sum('apagado_segundos'),
       ralenti: sum('ralenti_segundos'),
       viaje: sum('viaje_segundos'),
+      sinReporte: sum('sin_reporte_segundos'),
     };
   }, [filas, placasFiltro]);
 
@@ -1623,11 +1624,11 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
     try {
       const enCurso = filas.filter((f) => f.abierta || !f.salida).length;
       const contexto = armarContextoReporte({
-        reporte: 'Visitas a geocercas (detalle por visita: entrada, salida, duración y desglose apagado/ralentí/viajando)',
+        reporte: 'Visitas a geocercas (detalle por visita: entrada, salida, duración y desglose apagado/ralentí/viajando/sin reporte)',
         rango: `${rangoTexto || 'todo el periodo cargado'}${geocerca ? ` · geocerca: ${geocerca}` : ''}${opcionFiltro ? ` · ${mostrar === 'grupos' ? 'grupo' : 'máquina'}: ${opcionFiltro}` : ''}${
           enCurso ? ` · ${enCurso} visita(s) en curso` : ''
         }`,
-        columnas: ['Placa', 'Geocerca', 'Entrada', 'Salida', 'Duración', 'Apagado', 'Ralentí', 'Viajando'],
+        columnas: ['Placa', 'Geocerca', 'Entrada', 'Salida', 'Duración', 'Apagado', 'Ralentí', 'Viajando', 'Sin reporte'],
         filas: filas.map((f) => ({
           Placa: f.placa,
           Geocerca: f.geocerca,
@@ -1637,6 +1638,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
           Apagado: f.apagado_segundos != null ? formatearDuracion(f.apagado_segundos) : '—',
           Ralentí: f.ralenti_segundos != null ? formatearDuracion(f.ralenti_segundos) : '—',
           Viajando: f.viaje_segundos != null ? formatearDuracion(f.viaje_segundos) : '—',
+          'Sin reporte': f.sin_reporte_segundos != null ? formatearDuracion(f.sin_reporte_segundos) : '—',
         })),
         totalFilas: filas.length,
       });
@@ -1660,7 +1662,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
           <div className="min-w-0">
             <h2 className="text-base font-bold text-slate-900">Visitas (detalle)</h2>
             <p className="text-xs text-slate-500">
-              Una fila por visita dentro de cada geocerca: entrada, salida, duración y el desglose apagado / ralentí / viajando.
+              Una fila por visita dentro de cada geocerca: entrada, salida, duración y el desglose apagado / ralentí / viajando / sin reporte.
             </p>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -1827,6 +1829,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
                     <th className="px-3 py-2.5 font-bold text-right">Apagado</th>
                     <th className="px-3 py-2.5 font-bold text-right">Ralentí</th>
                     <th className="px-3 py-2.5 font-bold text-right">Viajando</th>
+                    <th className="px-3 py-2.5 font-bold text-right" title="Tiempo de la visita sin posiciones reportadas (no es actividad medida)">Sin reporte</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1861,6 +1864,9 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
                       <td className="px-3 py-2 text-right text-emerald-700 whitespace-nowrap">
                         {conDesglose && f.viaje_segundos != null ? formatearDuracion(f.viaje_segundos) : '—'}
                       </td>
+                      <td className="px-3 py-2 text-right text-slate-400 whitespace-nowrap" title="Tiempo de la visita sin posiciones reportadas">
+                        {conDesglose && f.sin_reporte_segundos != null ? formatearDuracion(f.sin_reporte_segundos) : '—'}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -1881,6 +1887,9 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
                     <td className="px-3 py-2.5 text-right text-emerald-700">
                       {conDesglose ? formatearDuracion(totales.viaje) : '—'}
                     </td>
+                    <td className="px-3 py-2.5 text-right text-slate-400">
+                      {conDesglose ? formatearDuracion(totales.sinReporte) : '—'}
+                    </td>
                   </tr>
                 </tfoot>
               </table>
@@ -1890,7 +1899,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
 
             {!conDesglose ? (
               <p className="px-4 py-2 text-[10px] text-amber-600 border-t border-slate-50">
-                El desglose apagado / ralentí / viajando no está disponible todavía: ejecuta la versión
+                El desglose apagado / ralentí / viajando / sin reporte no está disponible todavía: ejecuta la versión
                 actualizada de scripts/agrotrack-geocercas-reportes.sql en el SQL Editor de Supabase.
               </p>
             ) : null}
@@ -1907,7 +1916,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
           'Aún no hay datos reales para esta empresa.'
         )}
         <span className="block mt-0.5">
-          Una fila por visita · apagado + ralentí + viajando = duración · las visitas aún abiertas se marcan “En curso” ·
+          Una fila por visita · apagado + ralentí + viajando + sin reporte = duración · «Sin reporte» = tiempo de la visita sin posiciones reportadas (no es actividad medida) · las visitas aún abiertas se marcan “En curso” ·
           con un rango “Desde / hasta” con hora se muestran las visitas que tocan ese tramo (la duración es la de la visita completa) ·
           “Guardar respaldo del rango” usa agrotrack_guardar_respaldo_visitas · hora de Perú.
         </span>

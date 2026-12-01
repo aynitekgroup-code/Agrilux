@@ -346,7 +346,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
           <div className="min-w-0">
             <h2 className="text-base font-bold text-slate-900">Tabla diaria de geocercas · todas las unidades {fuente === 'hunter' ? <span className="ml-1 rounded-full bg-emerald-50 px-2 py-0.5 align-middle text-[10px] font-bold text-emerald-800">HUNTER 360</span> : null}</h2>
             <p className="text-xs text-slate-500">
-              Dónde estuvo cada unidad y cuántas horas (apagado, ralentí y viajando). Columnas por división, como Zonar, o por geocerca de campo. Es la tabla dinámica de las 6:30 a. m., lista para Excel.
+              Dónde estuvo cada unidad y cuántas horas (apagado, ralentí, viajando o sin reporte). Columnas por división, como Zonar, o por geocerca de campo. Es la tabla dinámica de las 6:30 a. m., lista para Excel.
             </p>
           </div>
           <div className="ml-auto flex items-center gap-2">

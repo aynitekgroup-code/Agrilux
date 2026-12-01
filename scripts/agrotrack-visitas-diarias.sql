@@ -45,10 +45,16 @@ create table if not exists public.agrotrack_visitas_dia (
   apagado_segundos      integer     not null default 0,
   ralenti_segundos      integer     not null default 0,
   viaje_segundos        integer     not null default 0,
+  sin_reporte_segundos  integer     not null default 0, -- tiempo de la visita sin posiciones reportadas
   abierta               boolean     not null default false, -- sigue dentro al cierre del día
   continua_dia_anterior boolean     not null default false, -- ya estaba dentro a las 00:00
   calculado_en          timestamptz not null default now()
 );
+
+-- Versión vieja de la tabla (antes de la columna "sin reporte"): se amplía
+-- sin tocar datos ni RLS; las filas viejas quedan en 0 hasta recalcularse.
+alter table if exists public.agrotrack_visitas_dia
+  add column if not exists sin_reporte_segundos integer not null default 0;
 
 create index if not exists agrotrack_visitas_dia_empresa_dia_placa_idx
   on public.agrotrack_visitas_dia (empresa_id, dia, placa);
@@ -117,11 +123,13 @@ begin
 
   insert into public.agrotrack_visitas_dia
     (empresa_id, dia, placa, geocerca, entrada, salida, duracion_segundos,
-     apagado_segundos, ralenti_segundos, viaje_segundos, abierta, continua_dia_anterior)
+     apagado_segundos, ralenti_segundos, viaje_segundos, sin_reporte_segundos,
+     abierta, continua_dia_anterior)
   select
     p_empresa_id, p_dia, c.placa, c.geocerca, c.entrada, c.salida,
     c.duracion_segundos,
     coalesce(c.apagado_segundos, 0), coalesce(c.ralenti_segundos, 0), coalesce(c.viaje_segundos, 0),
+    coalesce(c.sin_reporte_segundos, 0),
     coalesce(c.abierta, false),
     (c.entrada = v_desde)
   from public.agrotrack_visitas_geocerca_calc(p_empresa_id, v_desde, v_hasta, p_placa, null) c
@@ -279,6 +287,7 @@ returns table (
   apagado_segundos      integer,
   ralenti_segundos      integer,
   viaje_segundos        integer,
+  sin_reporte_segundos  integer,
   abierta               boolean,
   continua_dia_anterior boolean
 )
@@ -321,7 +330,8 @@ as $$
   )
   select v.dia, v.placa, coalesce(u.unidad, v.placa), v.geocerca, g.division,
          v.entrada, v.salida, v.duracion_segundos, v.apagado_segundos,
-         v.ralenti_segundos, v.viaje_segundos, v.abierta, v.continua_dia_anterior
+         v.ralenti_segundos, v.viaje_segundos, v.sin_reporte_segundos,
+         v.abierta, v.continua_dia_anterior
   from public.agrotrack_visitas_dia v
   left join unidades u on u.placa = v.placa
   left join geos g on btrim(v.geocerca) = g.nombre
@@ -354,15 +364,16 @@ create function public.agrotrack_tabla_geocercas_dia(
   p_limite     integer default 1000
 )
 returns table (
-  placa             text,
-  geocerca          text,
-  visitas           bigint,
-  duracion_segundos bigint,
-  apagado_segundos  bigint,
-  ralenti_segundos  bigint,
-  viaje_segundos    bigint,
-  primera_entrada   timestamptz,
-  ultima_salida     timestamptz
+  placa               text,
+  geocerca            text,
+  visitas             bigint,
+  duracion_segundos   bigint,
+  apagado_segundos    bigint,
+  ralenti_segundos    bigint,
+  viaje_segundos      bigint,
+  sin_reporte_segundos bigint,
+  primera_entrada     timestamptz,
+  ultima_salida       timestamptz
 )
 language sql
 stable
@@ -376,6 +387,7 @@ as $$
          coalesce(sum(v.apagado_segundos), 0)::bigint,
          coalesce(sum(v.ralenti_segundos), 0)::bigint,
          coalesce(sum(v.viaje_segundos), 0)::bigint,
+         coalesce(sum(v.sin_reporte_segundos), 0)::bigint,
          min(v.entrada), max(v.salida)
   from public.agrotrack_visitas_dia v
   where (select public.onboarding_es_miembro(p_empresa_id))
@@ -405,7 +417,8 @@ select
   round(sum(coalesce(v.duracion_segundos, 0)) / 3600.0, 2) as horas_total,
   round(sum(v.apagado_segundos) / 3600.0, 2)               as horas_apagado,
   round(sum(v.ralenti_segundos) / 3600.0, 2)               as horas_ralenti,
-  round(sum(v.viaje_segundos) / 3600.0, 2)                 as horas_viajando
+  round(sum(v.viaje_segundos) / 3600.0, 2)                 as horas_viajando,
+  round(sum(v.sin_reporte_segundos) / 3600.0, 2)           as horas_sin_reporte
 from public.agrotrack_visitas_dia v
 group by v.empresa_id, v.dia, v.placa, v.geocerca;
 

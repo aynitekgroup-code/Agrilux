@@ -934,11 +934,12 @@ returns table (
   geocerca          text,
   entrada           timestamptz,
   salida            timestamptz,
-  duracion_segundos integer,
-  apagado_segundos  integer,
-  ralenti_segundos  integer,
-  viaje_segundos    integer,
-  abierta           boolean
+  duracion_segundos     integer,
+  apagado_segundos      integer,
+  ralenti_segundos      integer,
+  viaje_segundos        integer,
+  sin_reporte_segundos  integer,
+  abierta               boolean
 )
 language sql
 stable
@@ -1094,14 +1095,20 @@ as $$
       (c.prev_fecha is not null
         and c.prev_fecha = c.fecha
         and c.secuencia = c.prev_sec)                as es_duplicado,
-      -- Hueco > 10 min desde un punto DENTRO: ahí se cierra la visita.
+      -- Hueco > 10 min desde un punto DENTRO hacia FUERA: ahí se cierra la
+      -- visita (no hay evidencia de que siguió dentro). Si el siguiente punto
+      -- sigue DENTRO de la misma geocerca, la visita continúa y el hueco se
+      -- registra como "sin reporte" (obs. 1/12/2026 del Ing. Carlos: el hueco
+      -- 01:45→05:38 sin datos no debe perderse ni inventar un estado).
       (c.dentro
         and c.sig_fecha is not null
+        and not coalesce(c.sig_dentro, false)
         and extract(epoch from (c.sig_fecha - c.fecha)) > 600) as cierra_hueco,
-      -- Cada transición hacia dentro (o cada hueco > 10 min) abre una visita.
+      -- Cada transición hacia dentro abre una visita. Un hueco > 10 min ya
+      -- DENTRO de la misma geocerca no abre visita nueva: se continúa la misma
+      -- (antes lo hacía y salían dos visitas con las horas del hueco perdidas).
       sum(case
-            when c.dentro and (c.prev_dentro is distinct from true
-                               or coalesce(extract(epoch from (c.fecha - c.prev_fecha)), 0) > 600)
+            when c.dentro and c.prev_dentro is distinct from true
             then 1 else 0
           end)
         over (partition by c.geocerca_id, c.placa
@@ -1115,22 +1122,52 @@ as $$
       -- Segundos que aporta el tramo que termina en esta fila.
       case
         when m.prev_fecha is null then
-          -- Primera fila de la serie: solo cuenta si la visita ya estaba
-          -- abierta al entrar al rango (entrada continuada desde p_desde).
+          -- Primera fila de la serie: la continuación desde p_desde solo
+          -- conserva el estado base si el primer reporte llega en ≤10 min;
+          -- si tarda más, ese tiempo queda como "sin reporte" (no hay datos).
           case when m.dentro_inicio
+                and extract(epoch from (m.fecha - m.inicio_serie)) <= 600
                then extract(epoch from (m.fecha - m.inicio_serie))
                else 0::double precision end
         when m.es_duplicado then 0::double precision
         when coalesce(m.dt_crudo, 0) > 600 then 0::double precision
         else m.dt_crudo
       end as seg,
-      -- Cierre "en curso": el último punto dentro lleva el tiempo hasta p_hasta.
+      -- Segundos SIN posiciones reportadas dentro de la visita: el hueco > 10
+      -- min entre dos puntos dentro de la misma geocerca (antes la visita se
+      -- cerraba y estas horas no aparecían en NINGUNA columna de la tabla).
+      -- Solo los tramos que terminan en un punto DENTRO: el hueco que va
+      -- hacia un punto fuera queda fuera de la visita (la salida se cierra en
+      -- el último punto dentro), para no sumar más allá de la duración.
+      case
+        when m.prev_fecha is null then
+          case when m.dentro_inicio
+                and extract(epoch from (m.fecha - m.inicio_serie)) > 600
+               then extract(epoch from (m.fecha - m.inicio_serie))
+               else 0::double precision end
+        when m.es_duplicado then 0::double precision
+        when m.dentro and coalesce(m.dt_crudo, 0) > 600 then m.dt_crudo
+        else 0::double precision
+      end as seg_sin,
+      -- Cierre "en curso": el último punto dentro lleva el tiempo hasta
+      -- p_hasta solo si son ≤10 min (mismo criterio que cualquier tramo).
       case
         when m.sig_fecha is null and m.dentro and m.visita_n > 0
          and p_hasta is not null
+         and extract(epoch from (p_hasta - m.fecha)) <= 600
         then greatest(extract(epoch from (p_hasta - m.fecha)), 0)
         else 0::double precision
       end as seg_abierto,
+      -- Lo que falte hasta el cierre del día es "sin reporte": antes este
+      -- tiempo se atribuía al estado del último punto y una visita abierta
+      -- acumulaba hasta 18 h de "apagado"/"viajando" sin una sola posición.
+      case
+        when m.sig_fecha is null and m.dentro and m.visita_n > 0
+         and p_hasta is not null
+         and extract(epoch from (p_hasta - m.fecha)) > 600
+        then greatest(extract(epoch from (p_hasta - m.fecha)), 0)
+        else 0::double precision
+      end as seg_abierto_sin,
       -- ¿Este tramo pertenece a la visita?
       --   * punto dentro con el anterior también dentro (o estado inicial
       --     dentro al abrir el rango);
@@ -1201,7 +1238,13 @@ as $$
       coalesce(sum(case
         when f.tramo_viaje and f.pertenece then f.seg else 0 end), 0)
       + coalesce(sum(case when f.es_viaje then f.seg_abierto else 0 end), 0)
-                                                            as viaje_segundos
+                                                            as viaje_segundos,
+      -- Tiempo de la visita sin posiciones reportadas (huecos > 10 min dentro
+      -- del polígono y la cola de una visita abierta). Nunca es actividad
+      -- medida: apagado + ralentí + viajando + sin reporte = duración.
+      coalesce(sum(case when f.pertenece then f.seg_sin else 0 end), 0)
+      + coalesce(sum(f.seg_abierto_sin), 0)
+                                                            as sin_reporte_segundos
     from filas f
     where f.visita_n > 0
       and (f.dentro or f.prev_dentro = true)   -- cierra la visita recién abierta
@@ -1218,6 +1261,7 @@ as $$
       coalesce(v.apagado_segundos, 0)::integer  as apagado_segundos,
       coalesce(v.ralenti_segundos, 0)::integer  as ralenti_segundos,
       coalesce(v.viaje_segundos, 0)::integer    as viaje_segundos,
+      coalesce(v.sin_reporte_segundos, 0)::integer as sin_reporte_segundos,
       v.abierta
     from visitas v
     -- Aquí NO se emite nada más: una unidad que ya estaba dentro al abrir
@@ -1236,6 +1280,7 @@ as $$
     e.apagado_segundos     as apagado_segundos,
     e.ralenti_segundos     as ralenti_segundos,
     e.viaje_segundos       as viaje_segundos,
+    e.sin_reporte_segundos as sin_reporte_segundos,
     e.abierta              as abierta
   from emitidas e
   -- Pedido: orden de salida por la fecha/hora de entrada.
@@ -1258,15 +1303,16 @@ create function public.agrotrack_visitas_geocerca_flota(
   p_geocerca   text        default null
 )
 returns table (
-  placa             text,
-  geocerca          text,
-  entrada           timestamptz,
-  salida            timestamptz,
-  duracion_segundos integer,
-  apagado_segundos  integer,
-  ralenti_segundos  integer,
-  viaje_segundos    integer,
-  abierta           boolean
+  placa               text,
+  geocerca            text,
+  entrada             timestamptz,
+  salida              timestamptz,
+  duracion_segundos   integer,
+  apagado_segundos    integer,
+  ralenti_segundos    integer,
+  viaje_segundos      integer,
+  sin_reporte_segundos integer,
+  abierta             boolean
 )
 language sql
 stable
@@ -1307,8 +1353,14 @@ create table if not exists public.agrotrack_respaldo_visitas (
   apagado_segundos  integer,
   ralenti_segundos  integer,
   viaje_segundos    integer,
+  sin_reporte_segundos integer,
   guardado_en       timestamptz not null default now()
 );
+
+-- Versión vieja de la tabla (antes de la columna "sin reporte"): se amplía
+-- sin tocar datos ni RLS.
+alter table if exists public.agrotrack_respaldo_visitas
+  add column if not exists sin_reporte_segundos integer;
 
 create index if not exists agrotrack_respaldo_visitas_empresa_rango_idx
   on public.agrotrack_respaldo_visitas (empresa_id, rango_desde, rango_hasta);
@@ -1351,7 +1403,8 @@ begin
 
   insert into public.agrotrack_respaldo_visitas
     (empresa_id, rango_desde, rango_hasta, placa, geocerca, entrada, salida,
-     duracion_segundos, apagado_segundos, ralenti_segundos, viaje_segundos)
+     duracion_segundos, apagado_segundos, ralenti_segundos, viaje_segundos,
+     sin_reporte_segundos)
   select
     p_empresa_id,
     p_desde,
@@ -1369,7 +1422,9 @@ begin
     case when coalesce(f.elem ->> 'ralenti_segundos', '') ~ '^-?[0-9]+$'
          then (f.elem ->> 'ralenti_segundos')::integer end,
     case when coalesce(f.elem ->> 'viaje_segundos', '') ~ '^-?[0-9]+$'
-         then (f.elem ->> 'viaje_segundos')::integer end
+         then (f.elem ->> 'viaje_segundos')::integer end,
+    case when coalesce(f.elem ->> 'sin_reporte_segundos', '') ~ '^-?[0-9]+$'
+         then (f.elem ->> 'sin_reporte_segundos')::integer end
   from jsonb_array_elements(p_filas) with ordinality as f(elem, ord)
   -- Tope de 5000 filas por respaldo (un mes completo de visitas entra de sobra).
   where f.ord <= 5000

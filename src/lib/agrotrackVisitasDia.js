@@ -301,6 +301,7 @@ export const METRICAS = [
   { id: 'apagado_segundos', label: 'Apagado' },
   { id: 'ralenti_segundos', label: 'Ralentí' },
   { id: 'viaje_segundos', label: 'Viajando' },
+  { id: 'sin_reporte_segundos', label: 'Sin reporte' },
 ];
 
 /**

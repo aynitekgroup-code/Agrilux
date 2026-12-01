@@ -61,6 +61,7 @@ function filaVisita(f) {
     'Apagado (h)': f.apagado_segundos == null ? '' : horas(f.apagado_segundos),
     'Ralentí (h)': f.ralenti_segundos == null ? '' : horas(f.ralenti_segundos),
     'Viajando (h)': f.viaje_segundos == null ? '' : horas(f.viaje_segundos),
+    'Sin reporte (h)': f.sin_reporte_segundos == null ? '' : horas(f.sin_reporte_segundos),
   };
 }
 
@@ -88,12 +89,13 @@ export function exportarVisitasGeocercaExcel(filas, { rangoTexto = '', geocerca 
     'Apagado (h)': horas(suma('apagado_segundos')),
     'Ralentí (h)': horas(suma('ralenti_segundos')),
     'Viajando (h)': horas(suma('viaje_segundos')),
+    'Sin reporte (h)': horas(suma('sin_reporte_segundos')),
   });
 
   const ws = XLSX.utils.json_to_sheet(datos);
   ws['!cols'] = [
     { wch: 12 }, { wch: 26 }, { wch: 22 }, { wch: 22 }, { wch: 11 },
-    { wch: 13 }, { wch: 12 }, { wch: 12 }, { wch: 13 },
+    { wch: 13 }, { wch: 12 }, { wch: 12 }, { wch: 13 }, { wch: 13 },
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'Visitas');
 
@@ -104,7 +106,7 @@ export function exportarVisitasGeocercaExcel(filas, { rangoTexto = '', geocerca 
     { Concepto: 'Unidad', Detalle: placa || 'Todas las unidades' },
     { Concepto: 'Fuente', Detalle: 'public.agrotrack_posiciones + public.agrotrack_geocercas (agrotrack_visitas_geocerca_flota)' },
     { Concepto: 'Visita', Detalle: 'Tramo de permanencia dentro del polígono; una unidad que sigue dentro se muestra como "En curso"' },
-    { Concepto: 'Desglose', Detalle: 'Apagado + Ralentí + Viajando = Duración (según el evento del punto de cada tramo)' },
+    { Concepto: 'Desglose', Detalle: 'Apagado + Ralentí + Viajando + Sin reporte = Duración (según el evento del punto de cada tramo; "Sin reporte" = tiempo de la visita sin posiciones reportadas, no es actividad medida)' },
     { Concepto: 'Horario', Detalle: 'Hora de Perú (UTC-5)' },
     { Concepto: 'Generado', Detalle: new Date().toLocaleString('es-PE') },
   ]);
@@ -128,7 +130,7 @@ export function exportarTablaDiaExcel(filas, { dia = '', rangoTexto = '', geocer
   filasVisitas.forEach((f) => {
     const clave = f.geocerca || 'Sin geocerca';
     const g = grupos.get(clave) || {
-      visitas: 0, duracion: 0, apagado: 0, ralenti: 0, viaje: 0,
+      visitas: 0, duracion: 0, apagado: 0, ralenti: 0, viaje: 0, sinReporte: 0,
       placas: new Set(), primera: null, ultima: null,
     };
     g.visitas += 1;
@@ -136,6 +138,7 @@ export function exportarTablaDiaExcel(filas, { dia = '', rangoTexto = '', geocer
     g.apagado += Number(f.apagado_segundos || 0);
     g.ralenti += Number(f.ralenti_segundos || 0);
     g.viaje += Number(f.viaje_segundos || 0);
+    g.sinReporte += Number(f.sin_reporte_segundos || 0);
     if (f.placa) g.placas.add(f.placa);
     if (f.entrada && (!g.primera || f.entrada < g.primera)) g.primera = f.entrada;
     if (f.salida && (!g.ultima || f.salida > g.ultima)) g.ultima = f.salida;
@@ -151,6 +154,7 @@ export function exportarTablaDiaExcel(filas, { dia = '', rangoTexto = '', geocer
       'Apagado (h)': horas(g.apagado),
       'Ralentí (h)': horas(g.ralenti),
       'Viajando (h)': horas(g.viaje),
+      'Sin reporte (h)': horas(g.sinReporte),
       'Primera entrada': g.primera ? formatearFechaLarga(g.primera) : '—',
       'Última salida': g.ultima ? formatearFechaLarga(g.ultima) : '—',
     }))
@@ -165,6 +169,7 @@ export function exportarTablaDiaExcel(filas, { dia = '', rangoTexto = '', geocer
     'Apagado (h)': horas(suma('apagado_segundos')),
     'Ralentí (h)': horas(suma('ralenti_segundos')),
     'Viajando (h)': horas(suma('viaje_segundos')),
+    'Sin reporte (h)': horas(suma('sin_reporte_segundos')),
     'Primera entrada': '',
     'Última salida': '',
   });
@@ -172,7 +177,7 @@ export function exportarTablaDiaExcel(filas, { dia = '', rangoTexto = '', geocer
   const wsResumen = XLSX.utils.json_to_sheet(resumen);
   wsResumen['!cols'] = [
     { wch: 28 }, { wch: 9 }, { wch: 10 }, { wch: 18 }, { wch: 12 },
-    { wch: 12 }, { wch: 13 }, { wch: 22 }, { wch: 22 },
+    { wch: 12 }, { wch: 13 }, { wch: 14 }, { wch: 22 }, { wch: 22 },
   ];
   XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen por geocerca');
 
@@ -181,7 +186,7 @@ export function exportarTablaDiaExcel(filas, { dia = '', rangoTexto = '', geocer
   const wsDetalle = XLSX.utils.json_to_sheet(detalle);
   wsDetalle['!cols'] = [
     { wch: 12 }, { wch: 26 }, { wch: 22 }, { wch: 22 }, { wch: 11 },
-    { wch: 13 }, { wch: 12 }, { wch: 12 }, { wch: 13 },
+    { wch: 13 }, { wch: 12 }, { wch: 12 }, { wch: 13 }, { wch: 13 },
   ];
   XLSX.utils.book_append_sheet(wb, wsDetalle, 'Detalle de visitas');
 
