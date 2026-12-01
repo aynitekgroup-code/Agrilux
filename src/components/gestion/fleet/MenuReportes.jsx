@@ -18,6 +18,7 @@ export const GRUPOS = [
     ['zonar-status', 'Status de maquinaria'],
     ['zonar-sin-reportar', 'Unidades sin reportar'],
     ['zonar-geocercas', 'Estado por geocerca'],
+    ['zonar-velocidades', 'Velocidades · Zonar'],
   ] },
   { nombre: 'Otros', opciones: [
     ['balance-maquinaria', 'Balance de maquinaria · 24 h'],

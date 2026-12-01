@@ -94,7 +94,9 @@ export async function leerVelocidadesHunter(empresaId, {
           segundos_sobre_umbral: resumen.segundos_sobre_umbral,
           geocerca_max: eventoMax?.geocerca || 'Sin dato',
           direccion_max: eventoMax?.direccion || '',
-          eventos,
+          // OJO: no repetir la clave "eventos" aquí. Un `eventos,` (shorthand)
+          // al final pisaba el conteo con el ARREGLO de detalle y la tabla
+          // intentaba dibujar objetos como hijos de React.
         });
       } catch {
         errores.push(`${unidad.unidad || unidad.equipo_id} (${dia})`);

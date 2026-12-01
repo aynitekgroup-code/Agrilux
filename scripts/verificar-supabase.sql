@@ -36,6 +36,7 @@ funciones(f) as (
     ('agrotrack_alertas_flota'),
     ('agrotrack_conteo_eventos'),
     ('agrotrack_recorrido_flota'),
+    ('agrotrack_velocidades_flota'),
     ('agrotrack_eventos_geocerca_flota'),
     ('agrotrack_lotes_flota'),
     ('agrotrack_limite_velocidad_flota'),

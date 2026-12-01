@@ -20,6 +20,7 @@ import FleetReports from '../../components/gestion/fleet/FleetReports';
 import HunterReports from '../../components/gestion/fleet/HunterTablaDiaria';
 import HunterActividad from '../../components/gestion/fleet/HunterActividad';
 import HunterVelocidades from '../../components/gestion/fleet/HunterVelocidades';
+import ZonarVelocidades from '../../components/gestion/fleet/ZonarVelocidades';
 import BalanceMaquinaria from '../../components/gestion/fleet/BalanceMaquinaria';
 import FleetKilometrosDiarios from '../../components/gestion/fleet/FleetKilometrosDiarios';
 import MenuReportes, { GRUPOS } from '../../components/gestion/fleet/MenuReportes';
@@ -563,6 +564,7 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
             fuente={fuentePosiciones === 'real' ? 'real' : 'demo'}
           />
           </div>}
+          {reporteActivo === 'zonar-velocidades' && <div id="zonar-velocidades" className="scroll-mt-24"><ZonarVelocidades empresaId={empresa_activa_id} /></div>}
           </div>}
           {proveedorReportes === 'otros' && <>
           {reporteActivo === 'balance-maquinaria' && <div id="balance-maquinaria" className="scroll-mt-24">
