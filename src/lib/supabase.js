@@ -33,10 +33,14 @@ const customFetch = async (url, options = {}) => {
     // base ya desocupada en vez de dejar la pantalla sin datos.
     if ([524, 544, 503].includes(respuesta.status)) {
       clearTimeout(reloj);
+      // Señal nueva: AbortSignal.any([...]) con el controlador anterior ya
+      // abortado dejaría el reintento muerto al instante.
+      const ctrl2 = new AbortController();
+      const senal2 = previo ? AbortSignal.any([previo, ctrl2.signal]) : ctrl2.signal;
       await new Promise((resolver) => setTimeout(resolver, 1200));
-      const reloj2 = setTimeout(() => controller.abort(), 25000);
+      const reloj2 = setTimeout(() => ctrl2.abort(), 25000);
       try {
-        return await fetch(u, options);
+        return await fetch(u, { ...options, signal: senal2 });
       } finally {
         clearTimeout(reloj2);
       }
@@ -44,11 +48,15 @@ const customFetch = async (url, options = {}) => {
     return respuesta;
   } catch (e) {
     // AbortError por nuestro tope de 25 s: reintento único antes de fallar.
+    // Ojo: si la señal del llamador (p. ej. el de 15 s del periodo) abortó, el
+    // AbortSignal.any queda abortado para siempre; hay que crear uno nuevo o el
+    // reintento falla al instante con "signal is aborted without reason".
     if (controller.signal.aborted && !previo?.aborted) {
+      const ctrl3 = new AbortController();
       await new Promise((resolver) => setTimeout(resolver, 1200));
-      const reloj3 = setTimeout(() => controller.abort(), 25000);
+      const reloj3 = setTimeout(() => ctrl3.abort(), 25000);
       try {
-        return await fetch(u, options);
+        return await fetch(u, { ...options, signal: ctrl3.signal });
       } finally {
         clearTimeout(reloj3);
       }
