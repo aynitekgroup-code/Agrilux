@@ -158,8 +158,9 @@ es carga de fondo: no explica la espera.
 
 ### Qué se hizo
 
-1. Se apagaron temporalmente `agrilux-envivo-1min` (cada minuto) y
-   `agrotrack-visitas-dia` (recalculaba el día completo cada 10 min).
+1. Se apagó el `envivo` **pesado** que corría cada minuto (historial + visitas)
+   y `agrotrack-visitas-dia` (recalculaba el día completo cada 10 min). En su
+   lugar quedó `envivo-rapido` cada minuto, que solo toma la foto de Zonar.
 2. Se reescribió `agrotrack_visitas_dia_cron` para procesar **solo lo
    pendiente**, placa por placa, con presupuesto de 100 s y candado por
    empresa (`scripts/agrotrack-visitas-dia-cron-20261202.sql`).
