@@ -6,7 +6,7 @@ const supabaseUrl = String(import.meta.env.VITE_SUPABASE_URL || 'https://placeho
   .replace(/\/+$/, '');
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'placeholder-key';
 
-const customFetch = (url, options = {}) => {
+const customFetch = async (url, options = {}) => {
   let u = typeof url === 'string' ? url : url?.url ?? String(url);
   if (u && u.includes('supabase.co')) {
     u = u.replace(/https?:\/\/[a-z0-9]+\.supabase\.co/, '/api/supabase-proxy');
@@ -16,7 +16,47 @@ const customFetch = (url, options = {}) => {
     if (!headers.has('Accept')) headers.set('Accept', 'application/json');
     options = { ...options, headers };
   }
-  return fetch(u, options);
+  // Tope de 25 s por petición: la base puede tardar más de 15 s cuando está
+  // ocupada (recálculo de visitas, reportes). Sin tope, la pantalla de flota se
+  // quedaba colgada en "Calculando..." y después sin unidades.
+  const controller = new AbortController();
+  const reloj = setTimeout(() => controller.abort(), 25000);
+  const previo = options.signal;
+  options = {
+    ...options,
+    signal: previo ? AbortSignal.any([previo, controller.signal]) : controller.signal,
+  };
+  try {
+    const respuesta = await fetch(u, options);
+    // 544/524 = Cloudflare cortó por timeout; 503 PGRST002 = el esquema de la
+    // base no responde. Son fallos transitorios: reintentamos una vez con la
+    // base ya desocupada en vez de dejar la pantalla sin datos.
+    if ([524, 544, 503].includes(respuesta.status)) {
+      clearTimeout(reloj);
+      await new Promise((resolver) => setTimeout(resolver, 1200));
+      const reloj2 = setTimeout(() => controller.abort(), 25000);
+      try {
+        return await fetch(u, options);
+      } finally {
+        clearTimeout(reloj2);
+      }
+    }
+    return respuesta;
+  } catch (e) {
+    // AbortError por nuestro tope de 25 s: reintento único antes de fallar.
+    if (controller.signal.aborted && !previo?.aborted) {
+      await new Promise((resolver) => setTimeout(resolver, 1200));
+      const reloj3 = setTimeout(() => controller.abort(), 25000);
+      try {
+        return await fetch(u, options);
+      } finally {
+        clearTimeout(reloj3);
+      }
+    }
+    throw e;
+  } finally {
+    clearTimeout(reloj);
+  }
 };
 
 let client;
