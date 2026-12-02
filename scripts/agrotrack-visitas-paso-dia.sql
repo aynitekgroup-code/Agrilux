@@ -8,13 +8,16 @@
 -- recalcula polígonos ni toca geometrías, así que responde en milisegundos
 -- y no compite con los reportes por PostGIS.
 --
--- No borra ni modifica nada: solo devuelve filas.
+-- No borra ni modifica nada: solo devuelve filas. Cualquier usuario que no sea
+-- miembro de la empresa recibe 0 filas (misma regla que el resto de las RPC).
 --
 -- Reversible: la función se puede borrar sin afectar datos.
 --   drop function if exists public.agrotrack_visitas_paso_dia(uuid, date);
 -- ============================================================================
 
-create or replace function public.agrotrack_visitas_paso_dia(
+drop function if exists public.agrotrack_visitas_paso_dia(uuid, date);
+
+create function public.agrotrack_visitas_paso_dia(
   p_empresa_id uuid,
   p_dia date
 )
@@ -28,11 +31,19 @@ returns table (
   velocidad_max_kmh numeric,
   de_paso boolean
 )
-language sql
+language plpgsql
 stable
 security definer
 set search_path = public, extensions
 as $$
+begin
+  -- Misma regla que el resto de las RPC de flota: un no-miembro de la empresa
+  -- no ve ni siquiera las visitas de tránsito (evaluada una sola vez).
+  if not (select public.onboarding_es_miembro(p_empresa_id)) then
+    return;
+  end if;
+
+  return query
   select v.placa,
          v.geocerca,
          v.entrada,
@@ -46,6 +57,7 @@ as $$
     and v.dia = p_dia
     and v.de_paso is true
   order by v.entrada;
+end;
 $$;
 
 comment on function public.agrotrack_visitas_paso_dia(uuid, date) is
