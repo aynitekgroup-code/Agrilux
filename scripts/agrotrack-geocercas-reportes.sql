@@ -939,7 +939,13 @@ returns table (
   ralenti_segundos      integer,
   viaje_segundos        integer,
   sin_reporte_segundos  integer,
-  abierta               boolean
+  abierta               boolean,
+  -- 02/12/2026: velocidad y clasificación de "visita de paso" (ver §4.c).
+  -- El polígono NO se toca: los lotes mantienen toda su área de trabajo.
+  velocidad_promedio_kmh numeric,
+  velocidad_max_kmh      numeric,
+  puntos_velocidad       integer,
+  de_paso                boolean
 )
 language sql
 stable
@@ -1244,7 +1250,19 @@ as $$
       -- medida: apagado + ralentí + viajando + sin reporte = duración.
       coalesce(sum(case when f.pertenece then f.seg_sin else 0 end), 0)
       + coalesce(sum(f.seg_abierto_sin), 0)
-                                                            as sin_reporte_segundos
+                                                            as sin_reporte_segundos,
+      -- 02/12/2026: velocidad de las posiciones DENTRO del polígono durante la
+      -- visita. Sirve para separar el trabajo del simple tránsito sin cambiar
+      -- la geometría del lote (pedido de Carlos: los caminos ya están
+      -- definidos y el área recortada es área que las máquinas trabajan).
+      round(avg(f.velocidad) filter (
+        where f.dentro and not f.es_duplicado and f.velocidad is not null), 1)
+                                                            as velocidad_promedio_kmh,
+      max(f.velocidad) filter (where f.dentro and not f.es_duplicado)
+                                                            as velocidad_max_kmh,
+      count(*) filter (
+        where f.dentro and not f.es_duplicado and f.velocidad is not null)
+                                                            as puntos_velocidad
     from filas f
     where f.visita_n > 0
       and (f.dentro or f.prev_dentro = true)   -- cierra la visita recién abierta
@@ -1262,7 +1280,21 @@ as $$
       coalesce(v.ralenti_segundos, 0)::integer  as ralenti_segundos,
       coalesce(v.viaje_segundos, 0)::integer    as viaje_segundos,
       coalesce(v.sin_reporte_segundos, 0)::integer as sin_reporte_segundos,
-      v.abierta
+      v.abierta,
+      v.velocidad_promedio_kmh,
+      v.velocidad_max_kmh,
+      v.puntos_velocidad,
+      -- 02/12/2026 — "visita de paso": la unidad atravesó el polígono sin
+      -- trabajar. Criterio: velocidad promedio >= 20 km/h y al menos 70 % de
+      -- la visita en movimiento (>5 km/h). Medido con noviembre: marca el
+      -- 48,9 % de las visitas pero solo el 9,4 % de las horas; las visitas
+      -- largas de trabajo casi nunca promedian 20 km/h (4,8 %).
+      -- Es una COLUMNA, no un borrado: la fila sigue guardada y se puede
+      -- auditar o volver a incluir.
+      (coalesce(v.velocidad_promedio_kmh, 0) >= 20
+        and coalesce(v.viaje_segundos, 0) >= 0.7 * greatest(
+              coalesce(extract(epoch from (v.salida - v.entrada)), 0), 0)
+      ) as de_paso
     from visitas v
     -- Aquí NO se emite nada más: una unidad que ya estaba dentro al abrir
     -- p_desde pero no reportó NADA en el rango no genera visita. Sin
@@ -1281,7 +1313,11 @@ as $$
     e.ralenti_segundos     as ralenti_segundos,
     e.viaje_segundos       as viaje_segundos,
     e.sin_reporte_segundos as sin_reporte_segundos,
-    e.abierta              as abierta
+    e.abierta              as abierta,
+    e.velocidad_promedio_kmh as velocidad_promedio_kmh,
+    e.velocidad_max_kmh      as velocidad_max_kmh,
+    e.puntos_velocidad       as puntos_velocidad,
+    e.de_paso                as de_paso
   from emitidas e
   -- Pedido: orden de salida por la fecha/hora de entrada.
   order by e.entrada asc nulls last, e.geocerca, e.placa;
@@ -1312,7 +1348,11 @@ returns table (
   ralenti_segundos    integer,
   viaje_segundos      integer,
   sin_reporte_segundos integer,
-  abierta             boolean
+  abierta             boolean,
+  velocidad_promedio_kmh numeric,
+  velocidad_max_kmh      numeric,
+  puntos_velocidad       integer,
+  de_paso                boolean
 )
 language sql
 stable

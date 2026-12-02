@@ -38,6 +38,8 @@ as $$
                     and (p_hasta at time zone 'America/Lima')::date
       and (p_placa is null or v.placa = p_placa)
       and (p_geocerca is null or lower(btrim(v.geocerca)) = lower(btrim(p_geocerca)))
+      -- 02/12/2026: el detalle de visitas no muestra las de paso (tránsito).
+      and not v.de_paso
       and v.entrada < p_hasta
       and coalesce(v.salida, v.entrada + v.duracion_segundos * interval '1 second') > p_desde
     order by v.dia, v.entrada, v.placa, v.geocerca

@@ -94,4 +94,7 @@ Acciones:
 
 **Regla que queda:** no se recorta un polígono para quitar ruido de tráfico. El ruido se filtra en el motor de visitas (velocidad y duración), y el polígono debe cubrir toda el área que las máquinas trabajan.
 
+Ese filtro se implementó el 02/12/2026 sin tocar geometrías: ver
+`docs/Cambios-2026-12-02-visitas-paso.md`.
+
 

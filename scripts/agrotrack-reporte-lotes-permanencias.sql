@@ -133,6 +133,9 @@ as $$
                     and (p_hasta at time zone 'America/Lima')::date
       and v.entrada <= p_hasta
       and coalesce(v.salida, v.entrada) >= p_desde
+      -- 02/12/2026: las visitas de paso (tránsito) no son permanencia de
+      -- trabajo en el lote; se excluyen del detalle sin borrarlas.
+      and not v.de_paso
       and (p_placa is null or upper(btrim(v.placa)) = upper(btrim(p_placa)))
       and (
         p_placas is null

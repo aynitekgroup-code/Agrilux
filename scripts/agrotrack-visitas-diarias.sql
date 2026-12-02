@@ -48,6 +48,12 @@ create table if not exists public.agrotrack_visitas_dia (
   sin_reporte_segundos  integer     not null default 0, -- tiempo de la visita sin posiciones reportadas
   abierta               boolean     not null default false, -- sigue dentro al cierre del día
   continua_dia_anterior boolean     not null default false, -- ya estaba dentro a las 00:00
+  velocidad_promedio_kmh numeric,                          -- velocidad media de los puntos dentro
+  velocidad_max_kmh      numeric,
+  puntos_velocidad       integer,
+  -- Visita de paso (tránsito por el polígono, no trabajo). No se borra la
+  -- fila: los reportes la excluyen por defecto y puede auditarse.
+  de_paso                boolean     not null default false,
   calculado_en          timestamptz not null default now()
 );
 
@@ -55,6 +61,16 @@ create table if not exists public.agrotrack_visitas_dia (
 -- sin tocar datos ni RLS; las filas viejas quedan en 0 hasta recalcularse.
 alter table if exists public.agrotrack_visitas_dia
   add column if not exists sin_reporte_segundos integer not null default 0;
+
+-- 02/12/2026: clasificación de visitas de paso (ver agrotrack-geocercas-reportes.sql).
+alter table if exists public.agrotrack_visitas_dia
+  add column if not exists velocidad_promedio_kmh numeric,
+  add column if not exists velocidad_max_kmh      numeric,
+  add column if not exists puntos_velocidad       integer,
+  add column if not exists de_paso                boolean not null default false;
+
+create index if not exists agrotrack_visitas_dia_paso_idx
+  on public.agrotrack_visitas_dia (empresa_id, dia) where de_paso;
 
 create index if not exists agrotrack_visitas_dia_empresa_dia_placa_idx
   on public.agrotrack_visitas_dia (empresa_id, dia, placa);
@@ -124,14 +140,17 @@ begin
   insert into public.agrotrack_visitas_dia
     (empresa_id, dia, placa, geocerca, entrada, salida, duracion_segundos,
      apagado_segundos, ralenti_segundos, viaje_segundos, sin_reporte_segundos,
-     abierta, continua_dia_anterior)
+     abierta, continua_dia_anterior, velocidad_promedio_kmh, velocidad_max_kmh,
+     puntos_velocidad, de_paso)
   select
     p_empresa_id, p_dia, c.placa, c.geocerca, c.entrada, c.salida,
     c.duracion_segundos,
     coalesce(c.apagado_segundos, 0), coalesce(c.ralenti_segundos, 0), coalesce(c.viaje_segundos, 0),
     coalesce(c.sin_reporte_segundos, 0),
     coalesce(c.abierta, false),
-    (c.entrada = v_desde)
+    (c.entrada = v_desde),
+    c.velocidad_promedio_kmh, c.velocidad_max_kmh, c.puntos_velocidad,
+    coalesce(c.de_paso, false)
   from public.agrotrack_visitas_geocerca_calc(p_empresa_id, v_desde, v_hasta, p_placa, null) c
   where c.entrada is not null
     and c.placa is not null
@@ -265,6 +284,7 @@ grant execute on function public.agrotrack_calcular_visitas_dia(uuid, date, text
 -- 5) LECTURA: visitas guardadas (todas las unidades juntas), por páginas.
 -- ---------------------------------------------------------------------------
 drop function if exists public.agrotrack_visitas_dia_flota(uuid, date, date, text, text, integer, integer);
+drop function if exists public.agrotrack_visitas_dia_flota(uuid, date, date, text, text, integer, integer, boolean);
 
 create function public.agrotrack_visitas_dia_flota(
   p_empresa_id uuid,
@@ -273,7 +293,10 @@ create function public.agrotrack_visitas_dia_flota(
   p_placa      text    default null,
   p_geocerca   text    default null,
   p_offset     integer default 0,
-  p_limite     integer default 1000
+  p_limite     integer default 1000,
+  -- 02/12/2026: por defecto NO se muestran las visitas de paso (tránsito).
+  -- Se guardan igual en la tabla; con true se incluyen para auditar.
+  p_incluir_paso boolean default false
 )
 returns table (
   dia                   date,
@@ -289,7 +312,9 @@ returns table (
   viaje_segundos        integer,
   sin_reporte_segundos  integer,
   abierta               boolean,
-  continua_dia_anterior boolean
+  continua_dia_anterior boolean,
+  velocidad_promedio_kmh numeric,
+  de_paso                boolean
 )
 language sql
 stable
@@ -331,7 +356,8 @@ as $$
   select v.dia, v.placa, coalesce(u.unidad, v.placa), v.geocerca, g.division,
          v.entrada, v.salida, v.duracion_segundos, v.apagado_segundos,
          v.ralenti_segundos, v.viaje_segundos, v.sin_reporte_segundos,
-         v.abierta, v.continua_dia_anterior
+         v.abierta, v.continua_dia_anterior,
+         v.velocidad_promedio_kmh, v.de_paso
   from public.agrotrack_visitas_dia v
   left join unidades u on u.placa = v.placa
   left join geos g on btrim(v.geocerca) = g.nombre
@@ -340,12 +366,13 @@ as $$
     and v.dia between p_desde_dia and p_hasta_dia
     and (p_placa is null or v.placa = p_placa)
     and (p_geocerca is null or lower(btrim(v.geocerca)) = lower(btrim(p_geocerca)))
+    and (coalesce(p_incluir_paso, false) or not v.de_paso)
   order by v.dia, v.entrada, v.placa, v.geocerca
   offset greatest(coalesce(p_offset, 0), 0)
   limit least(greatest(coalesce(p_limite, 1000), 1), 1000);
 $$;
 
-grant execute on function public.agrotrack_visitas_dia_flota(uuid, date, date, text, text, integer, integer)
+grant execute on function public.agrotrack_visitas_dia_flota(uuid, date, date, text, text, integer, integer, boolean)
   to authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
@@ -353,6 +380,7 @@ grant execute on function public.agrotrack_visitas_dia_flota(uuid, date, date, t
 --    rango de días, con apagado / ralentí / viajando. Una fila por par.
 -- ---------------------------------------------------------------------------
 drop function if exists public.agrotrack_tabla_geocercas_dia(uuid, date, date, text, text, integer, integer);
+drop function if exists public.agrotrack_tabla_geocercas_dia(uuid, date, date, text, text, integer, integer, boolean);
 
 create function public.agrotrack_tabla_geocercas_dia(
   p_empresa_id uuid,
@@ -361,7 +389,8 @@ create function public.agrotrack_tabla_geocercas_dia(
   p_placa      text    default null,
   p_geocerca   text    default null,
   p_offset     integer default 0,
-  p_limite     integer default 1000
+  p_limite     integer default 1000,
+  p_incluir_paso boolean default false
 )
 returns table (
   placa               text,
@@ -395,13 +424,14 @@ as $$
     and v.dia between p_desde_dia and p_hasta_dia
     and (p_placa is null or v.placa = p_placa)
     and (p_geocerca is null or lower(btrim(v.geocerca)) = lower(btrim(p_geocerca)))
+    and (coalesce(p_incluir_paso, false) or not v.de_paso)
   group by v.placa, v.geocerca
   order by v.placa, v.geocerca
   offset greatest(coalesce(p_offset, 0), 0)
   limit least(greatest(coalesce(p_limite, 1000), 1), 1000);
 $$;
 
-grant execute on function public.agrotrack_tabla_geocercas_dia(uuid, date, date, text, text, integer, integer)
+grant execute on function public.agrotrack_tabla_geocercas_dia(uuid, date, date, text, text, integer, integer, boolean)
   to authenticated, service_role;
 
 -- Vista de respaldo: horas trabajadas por máquina, día y geocerca (para
@@ -418,7 +448,12 @@ select
   round(sum(v.apagado_segundos) / 3600.0, 2)               as horas_apagado,
   round(sum(v.ralenti_segundos) / 3600.0, 2)               as horas_ralenti,
   round(sum(v.viaje_segundos) / 3600.0, 2)                 as horas_viajando,
-  round(sum(v.sin_reporte_segundos) / 3600.0, 2)           as horas_sin_reporte
+  round(sum(v.sin_reporte_segundos) / 3600.0, 2)           as horas_sin_reporte,
+  -- 02/12/2026: desglose de las visitas de paso (tránsito). La vista es el
+  -- respaldo CRUDO: no filtra, solo deja ver cuánto del total es tránsito.
+  -- (Columnas al final: CREATE OR REPLACE VIEW solo permite añadir al final.)
+  count(*) filter (where not v.continua_dia_anterior and v.de_paso) as visitas_paso,
+  round(sum(case when v.de_paso then coalesce(v.duracion_segundos, 0) else 0 end) / 3600.0, 2) as horas_paso
 from public.agrotrack_visitas_dia v
 group by v.empresa_id, v.dia, v.placa, v.geocerca;
 
@@ -554,6 +589,9 @@ as $$
       and coalesce(x.salida, x.entrada) >= p_desde
       and (p_placa  is null or x.placa = p_placa)
       and (p_placas is null or x.placa = any (p_placas))
+      -- 02/12/2026: el tiempo de simple tránsito por el polígono no es tiempo
+      -- trabajado en el lote (se sigue guardando, solo no se suma aquí).
+      and not x.de_paso
   ),
   r as (
     select v.*,
