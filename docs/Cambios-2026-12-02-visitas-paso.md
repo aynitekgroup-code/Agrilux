@@ -90,6 +90,11 @@ clasificación nueva.)_
   al pie. Los resúmenes y el Excel siguen excluyéndolas.
 - La capa es solo lectura (public.agrotrack_visitas_paso_dia, un día a la
   vez) y no altera el encuadre del mapa ni los estilos existentes.
+- Aviso: el mapa de flota también se quedó sin unidades con
+  «No se pudo leer el periodo: La consulta excedió 15 s» mientras se recalculan
+  visitas. Se corrigió en `scripts/agrotrack-periodo-flota-rapido-20261202.sql`
+  (periodo por índice, `registros` = 0 = sin dato) y con reintentos en
+  `src/lib/supabase.js` para 524/544/503.
 
 ## 7. Pendientes que este cambio no resuelve
 
