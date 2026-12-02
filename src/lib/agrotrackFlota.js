@@ -218,14 +218,29 @@ function llamarRpc(nombre, params, contexto) {
 
 /** Min/max(fecha), unidades y registros de la empresa activa. */
 export async function obtenerPeriodoFlota(empresaId) {
-  const filas = await llamarRpc('agrotrack_periodo_flota', { p_empresa_id: empresaId }, 'No se pudo leer el periodo');
-  const fila = filas[0] || {};
-  return {
-    desde: fila.desde || null,
-    hasta: fila.hasta || null,
-    unidades: Number(fila.unidades || 0),
-    registros: Number(fila.registros || 0),
-  };
+  // Esta RPC barre agrotrack_posiciones (cientos de miles de filas): con la
+  // base ocupada (p. ej. un recálculo de visitas en curso) pasa de 15 s y la
+  // pantalla entera se quedaba sin unidades. Reintentamos hasta 3 veces con
+  // espera creciente; la cola global ya serializa las demás RPC.
+  let ultimoError = null;
+  for (let intento = 1; intento <= 3; intento += 1) {
+    try {
+      const filas = await llamarRpc('agrotrack_periodo_flota', { p_empresa_id: empresaId }, 'No se pudo leer el periodo');
+      const fila = filas[0] || {};
+      return {
+        desde: fila.desde || null,
+        hasta: fila.hasta || null,
+        unidades: Number(fila.unidades || 0),
+        registros: Number(fila.registros || 0),
+      };
+    } catch (e) {
+      ultimoError = e;
+      if (intento < 3) {
+        await new Promise((resolver) => setTimeout(resolver, 1500 * intento));
+      }
+    }
+  }
+  throw ultimoError;
 }
 
 /** Una fila por placa con última posición, km y conteo de alta velocidad. */
