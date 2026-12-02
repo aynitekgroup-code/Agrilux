@@ -1,7 +1,17 @@
 -- ============================================================================
 -- AJUSTE DE GEOCERCAS QUE CONTENÍAN CARRETERA (01/12/2026)
 --
--- MOTIVO (diagnóstico con datos reales):
+-- ⚠️  NO EJECUTAR: ESTE CAMBIO FUE REVERTIDO EL MISMO DÍA.
+--
+--   Carlos revisó el mapa y confirmó que las franjas recortadas (~100 m en
+--   Higuerón Bajo B) son área que las máquinas SÍ trabajan; las vías reales
+--   son de 20 m como máximo. Las 11 geocercas se restauraron desde el respaldo
+--   (0 diferencias) y la subdivisión se refrescó. El script queda como
+--   registro del intento y de la lección: no recortar geometría para quitar
+--   ruido de tráfico; resolverlo en el cálculo de visitas (velocidad y
+--   duración), no en el polígono.
+--
+-- MOTIVO ORIGINAL (diagnóstico con datos reales):
 --   El 59,6 % de las visitas de noviembre duraba < 3 min, pero solo el 4,4 %
 --   del tiempo. La causa: varias geocercas incluían la vía pública. Evidencia:
 --   dentro de esas geocercas el 75–91 % de los puntos GPS iban a más de

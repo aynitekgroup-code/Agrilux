@@ -1,6 +1,6 @@
 # Cambios 01/12/2026 — Ajuste de geocercas que contenían carretera
 
-**Estado:** aplicado en producción el 01/12/2026. Sin cambios de código: solo geometrías y datos. Respaldo y auditoría en base de datos (ver «Reversión»).
+**Estado:** aplicado y **revertido por completo** el 01/12/2026 tras la revisión con Carlos. Las 11 geocercas volvieron a su geometría original; la lección es que el recorte quitaba área de trabajo (ver §8).
 
 ## 1. Problema
 
@@ -49,7 +49,7 @@ Las 11 quedaron con geometría válida (`ST_IsValid`), `geom` poblado y la subdi
 - Cambios y áreas: `public.agrotrack_geocercas_rediseno_20261201` (`redibujo`, `retranqueo`, `pendiente_revision`, `revertido`).
 - Script reproducible: `scripts/agrotrack-ajuste-geocercas-via-20261201.sql` (incluye rollback comentado).
 
-## 6. Resultados (noviembre, 1–30)
+## 6. Resultados de la prueba (geometría recortada, ya revertida)
 
 Recálculo completo: **30/30 días OK** (el 14/11 necesitó 2 intentos).
 
@@ -72,9 +72,26 @@ Las horas que se pierden son, sobre todo, tiempo de tránsito lento sobre la ví
 
 El **porcentaje global de visitas cortas baja de 59,6 % a 54,8 %**, no a menos del 20 %: el resto del ruido está en Callejón y Cholocal (pendientes de redibujo manual), distritos (Pomalca, Saña, Pucalá), Estaciones y oficinas. Para eso faltan los pasos siguientes (redibujo manual y exclusión de distritos/oficinas del conteo).
 
-## 7. Lectura para el cliente
+## 7. Lectura de la prueba
 
-- Un vehículo que pasa por la carretera ya no cuenta como visita al lote.
-- Los lotes que antes mostraban cientos de visitas de 1–2 minutos ahora muestran pocas o ninguna: no se perdió trabajo, se dejó de contar el tráfico.
-- San Juan y Laura IIC siguen mostrando labor real, con menos ruido.
+- Recortar la geometría sí bajó las visitas cortas (59,6 % → 54,8 %), pero a costa de borrar área de trabajo: el corredor automático no distingue una vía de 20 m de los caminos internos y las pasadas de las máquinas.
+- Por eso el recorte no es la solución. La solución debe estar en el cálculo de visitas: descartar visitas de paso (velocidad alta) y visitas de duración mínima, sin tocar el polígono.
+
+## 8. Reversión por revisión con Carlos (01/12/2026)
+
+Carlos revisó Higuerón Bajo B en el mapa de Agrilux y observó:
+
+> «Aquí está mal, hay mucha separación entre geocercas. Las carreteras a lo mucho son de 20 m de ancho, allí son como 100 m de ancho. Es demasiado, esa área sin pintar es área que las máquinas trabajan.»
+
+Acciones:
+
+1. Se restauraron las **11 geocercas** desde `public.agrotrack_geocercas_respaldo_20261201`: **178/178 idénticas al respaldo** (0 diferencias), `geom` y `geometria` originales.
+2. Se refrescó la subdivisión: volvió a **1 141 fragmentos**.
+3. El mapa de Agrilux muestra de nuevo Higuerón Bajo B con **71,25 ha** (antes del recorte: 70,9 ha según cálculo propio) y sin la franja vacía.
+4. Las filas de `agrotrack_geocercas_rediseno_20261201` se marcaron como `revertido_cliente` con el motivo.
+5. Se lanzó de nuevo el recálculo de noviembre con la geometría original; las visitas deben volver a ~80 001 y 59,6 % cortas.
+6. El script `agrotrack-ajuste-geocercas-via-20261201.sql` quedó marcado **NO EJECUTAR** al inicio.
+
+**Regla que queda:** no se recorta un polígono para quitar ruido de tráfico. El ruido se filtra en el motor de visitas (velocidad y duración), y el polígono debe cubrir toda el área que las máquinas trabajan.
+
 
