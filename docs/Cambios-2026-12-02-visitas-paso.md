@@ -173,8 +173,9 @@ es carga de fondo: no explica la espera.
 |---|---:|---:|
 | SQL `select 1` | 15,5 s / error 544 | 0,8–1,2 s |
 | REST `/rest/v1/` | error / 503 | 0,3–0,9 s |
+| `agrotrack_estado_vivo_flota` (PostgREST) | 9,7 s de media, tope 19,8 s | **77 ms de media**, tope 0,6 s (59 llamadas) |
 | `usuarios` (33 filas) | 27 s / 503 | 0,46 s |
-| `agrotrack_periodo_flota` | timeout 45 s | 0,33 s |
+| `agrotrack_periodo_flota` | timeout 45 s | 0,2–1,0 s |
 | Conexiones | 13 de 60 (cola en pooler) | 13 de 60, sin cola |
 
 ### Cadencias vigentes
