@@ -78,7 +78,20 @@ O, para volver al criterio anterior sin tocar la tabla, llamar a las RPC con
 _(Se completan cuando termina el recálculo con la geometría original y la
 clasificación nueva.)_
 
-## 6. Pendientes que este cambio no resuelve
+## 6. Dónde verlo en Agrilux
+
+- **Mapa de flota → Localizador de unidades**: abajo a la izquierda, sobre la
+  leyenda de geocercas, el botón **«Visitas de paso»** (rojo). Al activarlo se
+  pintan los recorridos del día: **rojo** = tránsito que ya no cuenta como
+  trabajo; **verde** = recorrido que sí es trabajo. El botón resume cuántas
+  visitas del día son tránsito y cuántas horas de trabajo quedan.
+- **Geocercas → Visitas (detalle)**: las filas marcadas de_paso salen con
+  fondo rojo y un punto rojo junto al nombre de la geocerca, con la explicación
+  al pie. Los resúmenes y el Excel siguen excluyéndolas.
+- La capa es solo lectura (public.agrotrack_visitas_paso_dia, un día a la
+  vez) y no altera el encuadre del mapa ni los estilos existentes.
+
+## 7. Pendientes que este cambio no resuelve
 
 - **Distritos y oficinas** siguen contando como visitas (`Pomalca`, `Saña`,
   `Pucalá`, `Estaciones`, `Oficinas…`). Se resolverá excluyéndolos del conteo,

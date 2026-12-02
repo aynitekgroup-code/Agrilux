@@ -1834,9 +1834,19 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
                 </thead>
                 <tbody>
                   {filasVistas.map((f, i) => (
-                    <tr key={`${f.placa}-${f.geocerca}-${f.entrada}-${i}`} className="border-b border-slate-50 hover:bg-slate-50/60">
+                    <tr
+                      key={`${f.placa}-${f.geocerca}-${f.entrada}-${i}`}
+                      className={`border-b border-slate-50 hover:bg-slate-50/60${f.de_paso === true ? ' bg-red-50/70' : ''}`}
+                    >
                       <td className="px-3 py-2 whitespace-nowrap font-bold text-slate-800">{f.placa || '—'}</td>
-                      <td className="px-3 py-2 text-slate-600">{f.geocerca || '—'}</td>
+                      <td className="px-3 py-2 text-slate-600">
+                        <span className="inline-flex items-center gap-1.5">
+                          {f.de_paso === true ? (
+                            <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-red-600" aria-hidden="true" />
+                          ) : null}
+                          {f.geocerca || '—'}
+                        </span>
+                      </td>
                       <td className="px-3 py-2 whitespace-nowrap text-slate-600">
                         {f.entrada ? formatearFechaHora(f.entrada) : '—'}
                       </td>
@@ -1916,7 +1926,8 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
           'Aún no hay datos reales para esta empresa.'
         )}
         <span className="block mt-0.5">
-          Una fila por visita · apagado + ralentí + viajando + sin reporte = duración · «Sin reporte» = tiempo de la visita sin posiciones reportadas (no es actividad medida) · las visitas aún abiertas se marcan “En curso” ·
+          <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-red-600 align-middle" aria-hidden="true" />
+          Visita de paso: la unidad solo cruzó el lote (velocidad promedio ≥ 20 km/h y ≥ 70 % del tiempo en movimiento); no se cuenta como trabajo y por eso no aparece en los resúmenes · «Sin reporte» = tiempo de la visita sin posiciones reportadas (no es actividad medida) · las visitas aún abiertas se marcan “En curso” ·
           con un rango “Desde / hasta” con hora se muestran las visitas que tocan ese tramo (la duración es la de la visita completa) ·
           “Guardar respaldo del rango” usa agrotrack_guardar_respaldo_visitas · hora de Perú.
         </span>

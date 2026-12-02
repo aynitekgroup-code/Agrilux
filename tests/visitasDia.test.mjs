@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { partesLima, duracionTexto, horasDecimal, codigoArea, armarMatriz } from '../src/lib/agrotrackVisitasDia.js';
+import { partesLima, duracionTexto, horasDecimal, codigoArea, armarMatriz, clasificadorVisitas, segmentosPaso } from '../src/lib/agrotrackVisitasDia.js';
 
 test('partesLima convierte a hora de Perú', () => {
   assert.deepEqual(partesLima('2026-11-11T04:57:19Z'), { fecha: '2026-11-10', hora: '23:57:19' });
@@ -82,4 +82,41 @@ test('por geocerca de campo no agrupa divisiones (compatibilidad)', () => {
   });
   assert.deepEqual(m.geocercas, ['Boris B', 'San Carlos A']);
   assert.equal(m.totales['Division Pom1'], undefined);
+});
+
+test('clasificador: la posición cae en la visita de su placa y hora', () => {
+  const clase = clasificadorVisitas([
+    { placa: 'A', entrada: '2026-11-12T14:00:00Z', salida: '2026-11-12T14:10:00Z', de_paso: true },
+    { placa: 'A', entrada: '2026-11-12T15:00:00Z', salida: '2026-11-12T16:00:00Z', de_paso: false },
+    { placa: 'B', entrada: '2026-11-12T14:00:00Z', salida: null, de_paso: true },
+  ]);
+  assert.equal(clase('A', '2026-11-12T14:05:00Z'), 'paso');
+  assert.equal(clase('A', '2026-11-12T15:30:00Z'), 'trabajo');
+  assert.equal(clase('A', '2026-11-12T17:00:00Z'), null);
+  assert.equal(clase('B', '2026-11-12T14:00:00Z'), 'paso', 'visita abierta: entrada = salida');
+  assert.equal(clase('C', '2026-11-12T14:05:00Z'), null, 'placa sin visitas');
+  assert.equal(clase('A', null), null, 'fecha inexistente: no inventa clase');
+});
+
+test('segmentosPaso: agrupa por clase y corta en huecos largos', () => {
+  const puntos = [
+    { placa: 'A', fecha: '2026-11-12T14:00:00Z', latitud: -6.8, longitud: -79.6 },
+    { placa: 'A', fecha: '2026-11-12T14:02:00Z', latitud: -6.81, longitud: -79.61 },
+    // hueco de 30 min: la visita termina, la siguiente es trabajo
+    { placa: 'A', fecha: '2026-11-12T14:32:00Z', latitud: -6.82, longitud: -79.62 },
+    { placa: 'A', fecha: '2026-11-12T14:34:00Z', latitud: -6.83, longitud: -79.63 },
+    // sin visita: no se dibuja
+    { placa: 'A', fecha: '2026-11-12T18:00:00Z', latitud: -6.9, longitud: -79.7 },
+  ];
+  const clase = (placa, fecha) => {
+    const t = Date.parse(fecha);
+    if (t < Date.parse('2026-11-12T14:10:00Z')) return 'paso';
+    if (t < Date.parse('2026-11-12T15:00:00Z')) return 'trabajo';
+    return null;
+  };
+  const seg = segmentosPaso(puntos, clase);
+  assert.equal(seg.length, 2);
+  assert.deepEqual(seg.map((s) => s.clase), ['paso', 'trabajo']);
+  assert.equal(seg[0].puntos.length, 2);
+  assert.deepEqual(seg[0].puntos[0], [-6.8, -79.6]);
 });

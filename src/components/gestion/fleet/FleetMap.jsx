@@ -40,7 +40,7 @@ import AsistenteMapa from './AsistenteMapa';
 import { MenuSecciones, SECCIONES as SECCIONES_FLOTA, ZonasPanel, Proximamente } from './ConsolaPrincipal';
 import ConfiguracionPrincipal from './ConfiguracionPrincipal';
 import { cargarVehiculosMaestro } from '../../../lib/agrotrackVehiculos';
-import { ControlVistaSatelite, FichaGeocerca, LeyendaGrupos, PanelGruposUnidades, TablaCoordenadas, TablaRecorrido } from './MapaControles';
+import { ControlCapaPaso, ControlVistaSatelite, FichaGeocerca, LeyendaGrupos, PanelGruposUnidades, TablaCoordenadas, TablaRecorrido } from './MapaControles';
 import { COLORES_GRUPO, ETIQUETAS_GRUPO, resumenGeocercasParaIA, resumenUnidadesParaIA } from '../../../lib/asistenteMapa';
 import {
   formatearFechaHora,
@@ -53,6 +53,7 @@ import { obtenerEstadoUnidadesFlota } from '../../../lib/agrotrackReportesGeocer
 import { obtenerEstadoVivo } from '../../../lib/agrotrackTiempoReal';
 import { describirPosicion } from '../../../lib/agrotrackReporteFilas.js';
 import { cargarGruposUnidades, guardarGrupoUnidad, listaGruposConocidos } from '../../../lib/agrotrackGrupos';
+import { clasificadorVisitas, leerVisitasPasoDia, segmentosPaso } from '../../../lib/agrotrackVisitasDia';
 import { cargarGruposHunter, cargarRecorridoHunter, leerEstadoHunterVivo } from '../../../lib/hunterMapaDatos';
 import { cargarPaginaRecorrido, planearPaginas, textoVentana } from '../../../lib/agrotrackMapaHistorico';
 import { STATUS_META } from './fleetTokens';
@@ -615,9 +616,22 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
   const [estadoUnidades, setEstadoUnidades] = useState([]);
   const [estadoCargando, setEstadoCargando] = useState(false);
   const [estadoAviso, setEstadoAviso] = useState('');
+  // Capa roja: visitas de tránsito (de_paso) del día del mapa.
+  const [capaPasoActiva, setCapaPasoActiva] = useState(false);
+  const [capaPaso, setCapaPaso] = useState(null); // { dia, visitas, puntos, error }
+  // Fuerza la recarga cuando cambian los datos (Botón Actualizar).
+  const [capaPasoVersion, setCapaPasoVersion] = useState(0);
+  const capaPasoCargada = useRef('');
   const [ahoraPosiciones, setAhoraPosiciones] = useState(() => new Date());
+  // Día del mapa en hora de Perú: cambia solo al cambiar la fecha, no cada minuto.
+  const [diaMapa, setDiaMapa] = useState(() => diaMapaPeru());
   useEffect(() => {
-    const reloj = setInterval(() => setAhoraPosiciones(new Date()), 60000);
+    const reloj = setInterval(() => {
+      const ahora = new Date();
+      setAhoraPosiciones(ahora);
+      // Cambio de día (medianoche en Perú): la capa roja debe mostrar el día nuevo.
+      setDiaMapa((previo) => (previo === diaMapaPeru(ahora) ? previo : diaMapaPeru(ahora)));
+    }, 60000);
     return () => clearInterval(reloj);
   }, []);
   // VI: grupos editables de las unidades (RPC nueva, con degradación amable).
@@ -672,6 +686,71 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
     }),
     [geofences],
   );
+
+  /* ----- Capa roja: visitas de paso del día (solo si está activada) ----- */
+
+  useEffect(() => {
+    if (!capaPasoActiva || !empresaId || fuentePosiciones !== 'real' || !diaMapa) {
+      setCapaPaso(null);
+      return undefined;
+    }
+    let cancelado = false;
+    const clave = `${empresaId}|${diaMapa}|${capaPasoVersion}`;
+    if (capaPasoCargada.current === clave) return undefined;
+    capaPasoCargada.current = clave;
+    setCapaPaso({ dia: diaMapa, visitas: [], puntos: [], cargando: true, error: '' });
+    (async () => {
+      try {
+        const visitas = await leerVisitasPasoDia(empresaId, diaMapa);
+        if (cancelado) return;
+        const clase = clasificadorVisitas(visitas);
+        const { data, error } = await supabase
+          .from('agrotrack_posiciones')
+          .select('placa, fecha, latitud, longitud')
+          .eq('empresa_id', empresaId)
+          .gte('fecha', `${diaMapa}T00:00:00-05`)
+          .lte('fecha', `${diaMapa}T23:59:59-05`)
+          .order('placa', { ascending: true })
+          .order('fecha', { ascending: true })
+          .limit(20000);
+        if (error) throw error;
+        if (cancelado) return;
+        const puntos = (data || []).filter((p) => clase(p.placa, p.fecha) !== null);
+        setCapaPaso({ dia: diaMapa, visitas, puntos, cargando: false, error: '' });
+      } catch (e) {
+        if (cancelado) return;
+        setCapaPaso({
+          dia: diaMapa,
+          visitas: [],
+          puntos: [],
+          cargando: false,
+          error: e?.message || 'No se pudo cargar la capa de visitas de paso.',
+        });
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+    // capaPasoVersion fuerza la recarga después de recalcular las visitas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [capaPasoActiva, empresaId, fuentePosiciones, diaMapa, capaPasoVersion]);
+
+  const segmentosPasoDia = useMemo(() => {
+    if (!capaPasoActiva || !capaPaso?.puntos?.length) return [];
+    const clase = clasificadorVisitas(capaPaso.visitas || []);
+    return segmentosPaso(capaPaso.puntos, clase);
+  }, [capaPasoActiva, capaPaso]);
+
+  const resumenPasoDia = useMemo(() => {
+    if (!capaPaso?.visitas?.length) return null;
+    let paso = 0;
+    let horasTrabajo = 0;
+    capaPaso.visitas.forEach((v) => {
+      if (v.de_paso === true) paso += 1;
+      else horasTrabajo += Number(v.duracion_segundos || 0) / 3600;
+    });
+    return { paso, trabajo: capaPaso.visitas.length - paso, horasTrabajo: Math.round(horasTrabajo) };
+  }, [capaPaso]);
 
   // Lo que se pinta: los datos guardados + el borrador de la geocerca en
   // edición, para ver el resultado de mover/insertar/quitar puntos en vivo.
@@ -2791,6 +2870,38 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
             <FitMapToGeofences geoJson={geoJsonBase} vehicles={vehicles} focusRequest={focusRequest} fitToken={fitToken} panelAbierto={panelInferiorAbierto} />
           ) : null}
           <FocusUnidad unidadFocus={focusUnidadRequest} marcadores={markerRefs.current} panelAbierto={panelInferiorAbierto} />
+          {/* Capa roja: visitas de tránsito (de_paso) del día. Debajo de las
+              unidades para no tapar los marcadores. */}
+          {capaPasoActiva && segmentosPasoDia.map((segmento, indice) => {
+            const esPaso = segmento.clase === 'paso';
+            return (
+              <Polyline
+                key={`paso-${segmento.placa}-${indice}`}
+                positions={segmento.puntos}
+                pathOptions={{ color: '#ffffff', weight: esPaso ? 7 : 5, opacity: 0.9 }}
+              >
+                <Tooltip direction="top" opacity={1} className="fleet-unit-tooltip">
+                  <div className="text-[11px] leading-snug">
+                    <p className="font-bold text-slate-800">
+                      {segmento.placa} · {esPaso ? 'visita de paso' : 'visita de trabajo'}
+                    </p>
+                    <p className="text-slate-600">
+                      {esPaso
+                        ? 'Tránsito por el lote: no se cuenta como trabajo.'
+                        : 'Recorrido dentro del lote que sí cuenta como trabajo.'}
+                    </p>
+                  </div>
+                </Tooltip>
+              </Polyline>
+            );
+          })}
+          {capaPasoActiva && segmentosPasoDia.map((segmento, indice) => (
+            <Polyline
+              key={`paso-color-${segmento.placa}-${indice}`}
+              positions={segmento.puntos}
+              pathOptions={{ color: segmento.clase === 'paso' ? '#dc2626' : '#16a34a', weight: 4, opacity: 1 }}
+            />
+          ))}
           {rutaValidos.length > 0 ? (
             <>
               <Polyline positions={rutaValidos.map((punto) => [Number(punto.latitud), Number(punto.longitud)])} pathOptions={{ color: '#ffffff', weight: 8, opacity: 1 }} />
@@ -2975,6 +3086,16 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
             );
           })}
           {/* FASE 3.8: controles flotantes del mapa (leyenda, ficha, satélite, JARVIS). */}
+          {fuentePosiciones === 'real' && empresaId ? (
+            <ControlCapaPaso
+              activo={capaPasoActiva}
+              onToggle={() => setCapaPasoActiva((valor) => !valor)}
+              resumen={resumenPasoDia}
+              cargando={Boolean(capaPaso?.cargando)}
+              error={capaPaso?.error || ''}
+              onRecargar={() => setCapaPasoVersion((n) => n + 1)}
+            />
+          ) : null}
           {geofences.length > 0 && mostrarLeyendaGeocercas ? <LeyendaGrupos geofences={geofences} /> : null}
           <ControlVistaSatelite satelite={vistaSatelite} onToggle={() => setVistaSatelite((valor) => !valor)} />
           <FichaGeocerca

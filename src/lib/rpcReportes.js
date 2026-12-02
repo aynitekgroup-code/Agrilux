@@ -18,6 +18,7 @@ const RPC_PESADAS = new Set([
   'agrotrack_estado_unidades_flota',
   'agrotrack_visitas_geocerca_flota',
   'agrotrack_visitas_dia_flota',
+  'agrotrack_visitas_paso_dia',
   'agrotrack_tabla_geocercas_dia',
   'agrotrack_permanencias_lote_excel',
   'agrotrack_visitas_dia_pendientes',

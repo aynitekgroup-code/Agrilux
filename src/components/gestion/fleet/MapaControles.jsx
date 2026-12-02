@@ -169,6 +169,62 @@ export function FichaGeocerca({ geocerca, onCerrar, unidadesDentro = null }) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Control de la capa de visitas de paso (rojo)                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Alterna la capa roja del mapa: las visitas marcadas `de_paso`
+ * (tránsito por el lote, no trabajo). Abajo-izquierda, encima de la leyenda.
+ * `resumen` = { paso, trabajo, horasTrabajo } del día cargado, o null.
+ */
+export function ControlCapaPaso({ activo, onToggle, resumen = null, cargando = false, error = '', onRecargar = null }) {
+  return (
+    <div className="absolute bottom-[104px] left-3 z-[1100] max-w-[260px] rounded-xl border border-white/80 bg-white/95 px-3 py-2.5 shadow-[0_4px_18px_rgba(15,23,42,0.22)] backdrop-blur">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-pressed={activo}
+        className="flex w-full items-center gap-2 text-[12px] font-bold text-slate-700 disabled:opacity-50"
+        disabled={cargando}
+        title={activo ? 'Ocultar las visitas de paso' : 'Mostrar las visitas de paso'}
+      >
+        <span className="h-3 w-3 shrink-0 rounded-full bg-red-600 ring-1 ring-black/15" aria-hidden="true" />
+        <span className="min-w-0 flex-1 text-left">Visitas de paso</span>
+        {cargando ? (
+          <LoaderCircle size={13} className="animate-spin text-slate-400" />
+        ) : (
+          <span
+            className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+              activo ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            {activo ? 'ON' : 'OFF'}
+          </span>
+        )}
+      </button>
+      {error ? (
+        <p className="mt-1 text-[10.5px] leading-snug text-amber-700">
+          {error}
+          {onRecargar ? (
+            <>
+              {' '}
+              <button type="button" onClick={onRecargar} className="font-bold underline">
+                Reintentar
+              </button>
+            </>
+          ) : null}
+        </p>
+      ) : resumen && !cargando ? (
+        <p className="mt-1 text-[10.5px] leading-snug text-slate-500">
+          {resumen.paso} de {resumen.paso + resumen.trabajo} visitas del día son tránsito ·
+          se mantienen {resumen.horasTrabajo} h de trabajo.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Control vista satélite                                              */
 /* ------------------------------------------------------------------ */
 
