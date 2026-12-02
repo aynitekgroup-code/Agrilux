@@ -87,8 +87,9 @@ Cómo se recalcula, y por qué así: un día completo tarda 35–90 s y el canal
 HTTP del Management API se corta a ~100 s (error 524 de Cloudflare), así que
 la corrida hecha por HTTP quedó a medias y encima chocó contra los propios
 bloqueos de la tabla (`lock_timeout` en el DELETE). La tarea quedó programada
-**dentro de la base** con `pg_cron` (`recalc-noviembre-paso`, cada 10 minutos,
-**un día por corrida**): elige el día pendiente más antiguo, lo recalcula con
+**dentro de la base** con `pg_cron` (`recalc-noviembre-paso`, cada 10 minutos
+en el minuto 5 —para no chocar con el cron de visitas, que corre en el minuto
+0—, **un día por corrida**): elige el día pendiente más antiguo, lo recalcula con
 `agrotrack_visitas_dia_calcular_interno` y se desagenda sola cuando no queda
 ninguno. Los SELECT de los usuarios no esperan por los DELETE (MVCC), así que
 la pantalla sigue respondiendo.

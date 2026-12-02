@@ -7,7 +7,8 @@
 -- base no hay techo de tiempo y el resto de los usuarios sigue leyendo con
 -- MVCC (los SELECT no esperan los DELETE).
 --
--- Qué hace cada corrida (cada 10 minutos, UN día por corrida):
+-- Qué hace cada corrida (cada 10 minutos, en el minuto 5/15/… para no chocar
+-- con el cron de visitas que corre en el minuto 0/10/…; UN día por corrida):
 --   1) elige el día pendiente más antiguo: tiene visitas y NINGUNA marcada
 --      de_paso, y sin estado recalculado desde que arrancó esta operación;
 --   2) llama a agrotrack_visitas_dia_calcular_interno (borra y recalcula SOLO
@@ -42,7 +43,7 @@ $limpia$;
 
 select cron.schedule(
   'recalc-noviembre-paso',
-  '*/10 * * * *',
+  '5,15,25,35,45,55 * * * *',
   $cmd$
 do $bloque$
 declare
