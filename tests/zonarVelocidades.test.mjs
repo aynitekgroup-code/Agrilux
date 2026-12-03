@@ -74,6 +74,19 @@ test('geocercaDe ignora geocercas que no son polígonos (círculos, sin geometr�
   assert.equal(geocercaDe(-6.55, -79.75, geocercas), null);
 });
 
+test('geocercas superpuestas: campo antes que oficina y distrito, sin depender del orden', () => {
+  const zonas = [
+    { nombre: 'Distrito', tipo: 'distrito', geometria: CUADRA },
+    { nombre: 'Oficina', tipo: 'oficina', geometria: CUADRA },
+    { nombre: 'Zeta', tipo: 'autorizada', geometria: CUADRA },
+    { nombre: 'Alfa', tipo: 'autorizada', geometria: CUADRA },
+    { nombre: 'A excluida', tipo: 'autorizada', incluir_reportes: false, geometria: CUADRA },
+  ];
+  assert.equal(geocercaDe(-6.55, -79.75, zonas), 'Alfa');
+  assert.equal(geocercaDe(-6.55, -79.75, [...zonas].reverse()), 'Alfa');
+  assert.equal(geocercaDe(-6.55, -79.75, zonas.slice(0, 2)), 'Oficina');
+});
+
 test('el agujero de un polígono NO cuenta como dentro', () => {
   const conAgujero = {
     type: 'Polygon',

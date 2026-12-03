@@ -36,3 +36,9 @@ test('sin puntos no inventa velocidades', () => {
   assert.equal(r.velocidad_promedio_movimiento, null);
   assert.equal(r.eventos, 0);
 });
+
+test('velocidad ausente no se convierte en cero medido', () => {
+  const r = resumenVelocidades([punto('00:00:00', null), punto('00:01:00', '')]);
+  assert.equal(r.velocidad_max, null);
+  assert.equal(r.velocidad_promedio_movimiento, null);
+});

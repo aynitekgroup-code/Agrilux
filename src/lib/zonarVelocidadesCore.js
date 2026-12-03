@@ -83,9 +83,15 @@ export function contieneGeometria(geometria, lat, lon) {
 export function geocercaDe(lat, lon, geocercas = []) {
   const la = numero(lat), lo = numero(lon);
   if (la == null || lo == null) return null;
-  const valida = (geocercas || []).filter((g) => ['Polygon', 'MultiPolygon'].includes(g?.geometria?.type));
-  const g = valida.find((x) => contieneGeometria(x.geometria, la, lo));
-  return g?.nombre || null;
+  const prioridad = (g) => g.tipo === 'distrito' ? 2 : g.tipo === 'oficina' ? 1 : 0;
+  let mejor = null;
+  for (const g of geocercas || []) {
+    if (g?.activa === false || g?.incluir_reportes === false || !g?.nombre
+      || !contieneGeometria(g.geometria, la, lo)) continue;
+    if (!mejor || prioridad(g) < prioridad(mejor)
+      || (prioridad(g) === prioridad(mejor) && g.nombre.localeCompare(mejor.nombre, 'es') < 0)) mejor = g;
+  }
+  return mejor?.nombre || null;
 }
 
 /** Normaliza una fila de la RPC a números y agrega la geocerca de cada tramo. */

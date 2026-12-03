@@ -11,7 +11,7 @@ const ms = (iso) => Date.parse(iso || '');
 /** Agrupa puntos consecutivos sobre el umbral en eventos de exceso. */
 export function eventosExceso(puntos, umbral = UMBRAL_VELOCIDAD_DEFECTO) {
   const ordenados = [...(puntos || [])]
-    .filter((p) => Number.isFinite(Number(p.velocidad)) && Number.isFinite(ms(p.fecha)))
+    .filter((p) => p.velocidad != null && p.velocidad !== '' && Number.isFinite(Number(p.velocidad)) && Number.isFinite(ms(p.fecha)))
     .sort((a, b) => ms(a.fecha) - ms(b.fecha));
   const eventos = [];
   let actual = null;
@@ -38,7 +38,9 @@ export function eventosExceso(puntos, umbral = UMBRAL_VELOCIDAD_DEFECTO) {
 
 /** Estadísticas por unidad + eventos de exceso. */
 export function resumenVelocidades(puntos, umbral = UMBRAL_VELOCIDAD_DEFECTO) {
-  const velocidades = (puntos || []).map((p) => Number(p.velocidad)).filter((v) => Number.isFinite(v) && v >= 0);
+  const velocidades = (puntos || [])
+    .filter((p) => p.velocidad != null && p.velocidad !== '')
+    .map((p) => Number(p.velocidad)).filter((v) => Number.isFinite(v) && v >= 0);
   const enMovimiento = velocidades.filter((v) => v > 0);
   const eventos = eventosExceso(puntos, umbral);
   const sobreUmbral = eventos.reduce((s, e) => s + e.segundos, 0);
