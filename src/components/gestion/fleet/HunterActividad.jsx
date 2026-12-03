@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
+import { useSolicitudReporte, BotonCalcular, AvisoCalcularReporte } from './reportesComunes';
 
 const texto = (v) => v == null || v === '' ? '—' : typeof v === 'object' ? String(v.maxSpeed ?? v.total_hours ?? '—') : String(v);
 const fechaPeru = (v) => new Date(v).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'short' });
@@ -10,11 +11,13 @@ export default function HunterActividad({ empresaId }) {
   const [hasta, setHasta] = useState(() => `${fechaHoy()}T23:59`);
   const [pagina, setPagina] = useState(0);
   const [intento, setIntento] = useState(0);
-  const [estado, setEstado] = useState('cargando');
+  const [estado, setEstado] = useState('inactivo');
   const [error, setError] = useState('');
   const [filas, setFilas] = useState([]);
+  const { solicitado, solicitar } = useSolicitudReporte('hunter-actividad');
   useEffect(() => {
     let activo = true;
+    if (!solicitado) return undefined;
     if (!empresaId || !desde || !hasta || desde >= hasta) { setFilas([]); setEstado('invalido'); return undefined; }
     setEstado('cargando'); setError(''); setFilas([]);
     supabase.rpc('agrotrack_hunter_actividad', { p_empresa_id: empresaId, p_desde: `${desde}:00-05:00`, p_hasta: `${hasta}:59-05:00`, p_offset: pagina * 100, p_limite: 100 })
@@ -22,33 +25,18 @@ export default function HunterActividad({ empresaId }) {
         if (!activo) return;
         if (e) { setError(e.code === 'PGRST202' || /schema cache|could not find/i.test(e.message || '') ? 'Falta la consulta de Hunter. Ejecuta scripts/agrotrack-hunter-reportes.sql en Supabase.' : e.message); setEstado('error'); return; }
         if (data && data.length) { setFilas(data); setEstado('listo'); return; }
-        // Respaldo: `agrotrack_hunter_reportes` aún no se llena; se usa el
-        // balance del día (encendido/apagado) para no dejar el reporte vacío.
-        supabase.rpc('agrotrack_balance_maquinaria_hunter', {
-          p_empresa_id: empresaId, p_desde: `${desde}:00-05:00`, p_hasta: `${hasta}:59-05:00`,
-        }).then(({ data: bal, error: e2 }) => {
-          if (!activo) return;
-          if (e2) { setFilas([]); setEstado('listo'); return; }
-          const hms = (s) => `${Math.floor(s/3600)}h ${String(Math.floor(s%3600/60)).padStart(2,'0')}m`;
-          setFilas((bal || []).map((b) => ({
-            equipo_id: b.placa, unidad: b.unidad, desde: `${desde}:00-05:00`, hasta: `${hasta}:59-05:00`,
-            resumen: {
-              movimiento: hms(b.encendido_seg), detenido: hms(b.apagado_seg),
-              total: hms(b.encendido_seg + b.apagado_seg),
-            },
-            _respaldo: true,
-          })));
-          setEstado('listo');
-        });
+        setFilas([]);
+        setEstado('listo');
       }).catch((e) => { if (activo) { setError(e.message || 'No se pudo consultar Hunter.'); setEstado('error'); } });
     return () => { activo = false; };
-  }, [empresaId, desde, hasta, pagina, intento]);
+  }, [empresaId, desde, hasta, pagina, intento, solicitado]);
 
   return <section className="rounded-xl border bg-white p-4 space-y-4">
     <h2 className="font-semibold text-lg">Reporte de actividad · Hunter 360</h2>
     <p className="text-sm text-slate-600">Horas originales de Hunter para cada unidad y período completo, separadas de Zonar. No son horas por geocerca: los intervalos solapados no se suman ni se recortan.</p>
     <p className="text-sm text-amber-800" role="note">Para uso en pagos, compara los tiempos y las reglas con el reporte original de Hunter. La sincronización automática de estos resúmenes aún no está configurada.</p>
-    <div className="flex flex-wrap gap-3 items-end text-sm"><label>Desde (hora Perú)<input className="block rounded border p-2" type="datetime-local" value={desde} onChange={(e) => { setPagina(0); setDesde(e.target.value); }} /></label><label>Hasta (hora Perú)<input className="block rounded border p-2" type="datetime-local" value={hasta} onChange={(e) => { setPagina(0); setHasta(e.target.value); }} /></label><button className="rounded border px-3 py-2" type="button" onClick={() => setIntento((n) => n + 1)}>Actualizar</button></div>
+    <div className="flex flex-wrap gap-3 items-end text-sm"><label>Desde (hora Perú)<input className="block rounded border p-2" type="datetime-local" value={desde} onChange={(e) => { setPagina(0); setDesde(e.target.value); }} /></label><label>Hasta (hora Perú)<input className="block rounded border p-2" type="datetime-local" value={hasta} onChange={(e) => { setPagina(0); setHasta(e.target.value); }} /></label><BotonCalcular onClick={() => (solicitado ? setIntento((n) => n + 1) : solicitar())} cargando={estado === 'cargando'} disabled={!empresaId || !desde || !hasta || desde >= hasta} etiqueta={solicitado ? 'Recalcular' : 'Calcular reporte'} /></div>
+    {!solicitado && <AvisoCalcularReporte onCalcular={solicitar} />}
     {estado === 'cargando' && <p role="status">Cargando reporte Hunter…</p>}
     {estado === 'invalido' && <p>Selecciona un rango válido y una empresa.</p>}
     {estado === 'error' && <p role="alert" className="text-red-700">{error}</p>}

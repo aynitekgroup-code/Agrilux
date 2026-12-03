@@ -9,6 +9,9 @@ import {
   ControlesFiltroUnidadGrupo,
   filtrarFilasPorPlaca,
   useFiltroUnidadGrupo,
+  useSolicitudReporte,
+  BotonCalcular,
+  AvisoCalcularReporte,
 } from './reportesComunes';
 
 function geocercaDeUnidad(unidad) {
@@ -23,7 +26,7 @@ function geocercaDeUnidad(unidad) {
 
 export default function FleetKilometrosDiarios({ empresaId, vehicles = [] }) {
   const [hasta, setHasta] = useState(() => diaMapaPeru(Date.now()));
-  const [estado, setEstado] = useState('cargando');
+  const [estado, setEstado] = useState('inactivo');
   const [error, setError] = useState('');
   const [datos, setDatos] = useState({ dias: [], filas: [] });
   const [busqueda, setBusqueda] = useState('');
@@ -31,9 +34,10 @@ export default function FleetKilometrosDiarios({ empresaId, vehicles = [] }) {
   const [soloSinRecorrido, setSoloSinRecorrido] = useState(false);
   const [geocercasPorPlaca, setGeocercasPorPlaca] = useState({});
   const [intento, setIntento] = useState(0);
+  const { solicitado, solicitar } = useSolicitudReporte('kilometros-diarios');
 
   useEffect(() => {
-    if (!empresaId || !hasta) return undefined;
+    if (!empresaId || !hasta || !solicitado) return undefined;
     let cancelado = false;
     const fin = Date.parse(`${hasta}T12:00:00Z`);
     if (!Number.isFinite(fin)) {
@@ -70,7 +74,7 @@ export default function FleetKilometrosDiarios({ empresaId, vehicles = [] }) {
       }
     })();
     return () => { cancelado = true; };
-  }, [empresaId, hasta, intento]);
+  }, [empresaId, hasta, intento, solicitado]);
 
   const geocercasBase = useMemo(() => {
     const resultado = {};
@@ -83,7 +87,7 @@ export default function FleetKilometrosDiarios({ empresaId, vehicles = [] }) {
   }, [vehicles]);
 
   useEffect(() => {
-    if (!empresaId || !hasta) {
+    if (!empresaId || !hasta || !solicitado) {
       setGeocercasPorPlaca(geocercasBase);
       return undefined;
     }
@@ -106,7 +110,7 @@ export default function FleetKilometrosDiarios({ empresaId, vehicles = [] }) {
       // El reporte de kilómetros se mantiene disponible si la RPC de geocercas no existe.
       .catch(() => {});
     return () => { cancelado = true; };
-  }, [empresaId, hasta, geocercasBase]);
+  }, [empresaId, hasta, geocercasBase, solicitado]);
 
   const filas = useMemo(() => {
     const completas = matrizKilometros(datos.dias, [], vehicles).map((unidad) => {
@@ -171,6 +175,7 @@ export default function FleetKilometrosDiarios({ empresaId, vehicles = [] }) {
   return (
     <section className="space-y-3 rounded-xl border bg-white p-4">
       <h2 className="text-lg font-semibold">Kilómetros diarios por unidad · Zonar</h2>
+      <BotonCalcular onClick={() => (solicitado ? setIntento((n) => n + 1) : solicitar())} cargando={estado === 'cargando'} disabled={!empresaId || !hasta} etiqueta={solicitado ? 'Recalcular' : 'Calcular reporte'} />
       <p className="text-sm text-slate-600">Últimos 7 días hasta la fecha seleccionada (hora Perú). Rojo: 0 km informado; gris y —: distancia sin dato. Ninguno demuestra por sí solo encendido o ausencia de señal.</p>
       <label className="text-sm">
         Hasta (hora Perú)
@@ -218,6 +223,7 @@ export default function FleetKilometrosDiarios({ empresaId, vehicles = [] }) {
         Buscar unidad
         <input type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} className="ml-2 rounded border p-2" placeholder="Placa o máquina" />
       </label>
+      {!solicitado && <AvisoCalcularReporte onCalcular={solicitar} />}
       {estado === 'cargando' && <p role="status">Cargando distancias diarias…</p>}
       {estado === 'error' && <p role="alert" className="text-red-700">{error} <button type="button" className="underline" onClick={() => setIntento((n) => n + 1)}>Reintentar</button></p>}
       {estado === 'listo' && !datos.filas.length && <p>No hay distancias disponibles en estos días.</p>}
@@ -227,7 +233,7 @@ export default function FleetKilometrosDiarios({ empresaId, vehicles = [] }) {
           <table className="w-full text-right text-xs">
             <thead className="sticky top-0 bg-white">
               <tr>
-                <th className="px-2 py-1 text-left">Unidad</th>
+                <th className="px-2 py-1 text-left">Placa</th>
                 <th className="px-2 py-1 text-left">Área</th>
                 {datos.dias.map((dia) => <th key={dia} className={`whitespace-nowrap px-2 py-1 ${dia === hasta ? 'bg-emerald-100 text-emerald-900' : ''}`}>{dia}{dia === hasta ? ' · seleccionado' : ''}</th>)}
               </tr>
