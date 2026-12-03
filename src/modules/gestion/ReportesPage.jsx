@@ -13,6 +13,7 @@ import { llamarIaGestion } from '../../lib/agrotrackIa';
 import { obtenerEventosGeocerca, obtenerEstadoUnidadesFlota } from '../../lib/agrotrackReportesGeocerca';
 import { codigoArea } from '../../lib/agrotrackVisitasDia';
 import { geocercaDe } from '../../lib/zonarVelocidadesCore';
+import { enlaceUbicacion } from '../../lib/enlaceUbicacion';
 import {
   segundosDelRango,
   calcularEventosResumidos,
@@ -202,13 +203,13 @@ function columnasPara(report, agruparGeocerca) {
         ['fecha', 'Fecha'], ['placa', 'Placa'], ['unidad', 'Unidad'], ['area', 'Área'],
         ['geocerca', 'Geocerca'],
         ['latitud', 'Latitud', true], ['longitud', 'Longitud', true],
-        ['velocidad', 'Velocidad (km/h)', true], ['evento', 'Evento'],
+        ['velocidad', 'Velocidad (km/h)', true], ['evento', 'Evento'], ['mapa', 'Mapa'],
       ];
     case 'actividades-detalladas':
       return [
         ['fecha', 'Fecha'], ['placa', 'Placa'], ['unidad', 'Unidad'], ['area', 'Área'],
         ['geocerca', 'Geocerca'], ['evento', 'Evento'], ['direccion', 'Dirección'],
-        ['velocidad', 'Velocidad (km/h)', true],
+        ['velocidad', 'Velocidad (km/h)', true], ['mapa', 'Mapa'],
       ];
     case 'geocercas-entradas': {
       const primera = AGROUPS_GEOCERCA.find((g) => g.id === agruparGeocerca)?.primeraColumna || 'Geocerca';
@@ -346,6 +347,7 @@ function mapearFilas(report, crudas, ctx) {
         longitud: num(f.longitud, 6),
         velocidad: num(f.velocidad, 0),
         evento: f.evento || '—',
+        mapa: enlaceUbicacion(f.latitud, f.longitud),
       }));
     case 'actividades-detalladas':
       return crudas.map((f) => ({
@@ -355,6 +357,7 @@ function mapearFilas(report, crudas, ctx) {
         evento: f.evento || '—',
         direccion: f.direccion || '—',
         velocidad: num(f.velocidad, 0),
+        mapa: enlaceUbicacion(f.latitud, f.longitud),
       }));
     case 'geocercas-entradas':
       return crudas.map((f) => ({
@@ -821,6 +824,12 @@ export default function ReportesPage({
                   ) : null}
                 </div>
 
+                {requierePlaca ? (
+                  <p className="px-4 py-2 text-xs text-amber-700">
+                    El recorrido usa hasta 900 puntos seleccionados; puede no incluir todos los eventos del rango.
+                    El enlace abre la ubicación observada en un mapa externo, sin superponer los polígonos de Agrilux.
+                  </p>
+                ) : null}
                 <CuerpoEstado
                   pendienteDeFecha={pendiente}
                   mensajePendiente={mensajePendiente}
@@ -855,7 +864,9 @@ export default function ReportesPage({
                                     key === 'placa' || key === 'unidad' || key === 'grupo' || key === 'evento' ? 'font-semibold text-slate-800' : ''
                                   }`}
                                 >
-                                  {row[key] ?? '—'}
+                                  {key === 'mapa' && row.mapa ? (
+                                    <a href={row.mapa} target="_blank" rel="noopener noreferrer" className="text-emerald-700 underline">Ver ubicación</a>
+                                  ) : row[key] ?? 'Sin dato'}
                                 </td>
                               ))}
                             </tr>
