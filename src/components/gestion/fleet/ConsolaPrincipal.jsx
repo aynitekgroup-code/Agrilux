@@ -264,6 +264,7 @@ export function ZonasPanel({ geofences = [], selectedId, onSeleccionar, unidades
               className="rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-700 outline-none focus:border-forest"
               aria-label="Actualizar el mapa cada"
             >
+              <option value="0">Manual</option>
               <option value="5000">5 S</option>
               <option value="15000">15 S</option>
               <option value="30000">30 S</option>

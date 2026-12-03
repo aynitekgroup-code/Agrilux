@@ -11,6 +11,8 @@ import {
 import { armarContextoReporte } from '../../lib/reportesIa';
 import { llamarIaGestion } from '../../lib/agrotrackIa';
 import { obtenerEventosGeocerca, obtenerEstadoUnidadesFlota } from '../../lib/agrotrackReportesGeocerca';
+import { codigoArea } from '../../lib/agrotrackVisitasDia';
+import { geocercaDe } from '../../lib/zonarVelocidadesCore';
 import {
   segundosDelRango,
   calcularEventosResumidos,
@@ -26,6 +28,9 @@ import {
   BotonVerMas,
   useFiltroUnidadGrupo,
   ControlesFiltroUnidadGrupo,
+  useSolicitudReporte,
+  BotonCalcular,
+  AvisoCalcularReporte,
 } from '../../components/gestion/fleet/reportesComunes';
 
 /**
@@ -142,46 +147,122 @@ const AGROUPS_GEOCERCA = [
   { id: 'mes', label: 'Por mes', primeraColumna: 'Mes' },
 ];
 
-/** Encabezados [clave, etiqueta, numérica?] de cada reporte. */
+/**
+ * Encabezados [clave, etiqueta, numérica?] de cada reporte.
+ *
+ * 02/12/2026 (pedido del cliente): "casi todos los reportes deben tener
+ * placa, unidad y geocerca" y "los encabezados deben ser estáticos".
+ * Por eso la lista es SIEMPRE un array fijo escrito en el código: nunca se
+ * arma a partir de los datos, así el encabezado es idéntico en pantalla y en
+ * el Excel aunque cambie el rango, la fuente o las filas que devuelva la RPC.
+ * `agruparGeocerca` ya no altera el encabezado: la primera columna del
+ * reporte de entradas y salidas es siempre la geocerca.
+ */
 function columnasPara(report, agruparGeocerca) {
   switch (report.id) {
     case 'basico':
-      return [['unidad', 'Unidad'], ['fecha', 'Últ. fecha'], ['evento', 'Últ. evento'], ['direccion', 'Dirección'], ['velocidad', 'Vel. (km/h)', true], ['geocerca', 'Geocerca']];
+      return [
+        ['placa', 'Placa'], ['unidad', 'Unidad'], ['area', 'Área'], ['geocerca', 'Geocerca'],
+        ['fecha', 'Últ. fecha'], ['evento', 'Últ. evento'], ['direccion', 'Dirección'],
+        ['velocidad', 'Vel. (km/h)', true],
+      ];
     case 'rendimiento':
-      return [['unidad', 'Unidad'], ['km', 'Recorrido (km)', true], ['velocidad', 'Vel. máx (km/h)', true], ['motor_h', 'H. motor', true], ['viaje_h', 'H. viaje', true], ['ralenti_h', 'H. ralentí', true], ['rendimiento', 'Km / h motor', true]];
+      return [
+        ['placa', 'Placa'], ['unidad', 'Unidad'], ['area', 'Área'],
+        ['km', 'Recorrido (km)', true], ['velocidad', 'Vel. máx (km/h)', true],
+        ['motor_h', 'H. motor', true], ['viaje_h', 'H. viaje', true], ['ralenti_h', 'H. ralentí', true],
+        ['rendimiento', 'Km / h motor', true],
+      ];
     case 'uso-motor':
-      return [['unidad', 'Unidad'], ['motor_h', 'Encendido (h)', true], ['ralenti_h', 'Ralentí (h)', true], ['viaje_h', 'Viaje (h)', true], ['pct_encendido', '% del rango', true]];
+      return [
+        ['placa', 'Placa'], ['unidad', 'Unidad'], ['area', 'Área'],
+        ['motor_h', 'Encendido (h)', true], ['ralenti_h', 'Ralentí (h)', true],
+        ['viaje_h', 'Viaje (h)', true], ['pct_encendido', '% del rango', true],
+      ];
     case 'horas-motor':
-      return [['unidad', 'Unidad'], ['motor_h', 'Horas de motor', true], ['viaje_h', 'H. viaje', true], ['ralenti_h', 'H. ralentí', true]];
+      return [
+        ['placa', 'Placa'], ['unidad', 'Unidad'], ['area', 'Área'],
+        ['motor_h', 'Horas de motor', true], ['viaje_h', 'H. viaje', true], ['ralenti_h', 'H. ralentí', true],
+      ];
     case 'actividades-sumarizado':
-      return [['unidad', 'Unidad'], ['velocidad', 'Vel. máx (km/h)', true], ['km', 'Recorrido (km)', true], ['viaje_h', 'H. viaje', true], ['ralenti_h', 'H. ralentí', true], ['motor_h', 'H. motor', true], ['alertas', 'Alertas', true]];
+      return [
+        ['placa', 'Placa'], ['unidad', 'Unidad'], ['area', 'Área'],
+        ['velocidad', 'Vel. máx (km/h)', true], ['km', 'Recorrido (km)', true],
+        ['viaje_h', 'H. viaje', true], ['ralenti_h', 'H. ralentí', true],
+        ['motor_h', 'H. motor', true], ['alertas', 'Alertas', true],
+      ];
     case 'actividades':
-      return [['periodo', 'Período'], ['unidad', 'Unidad'], ['km', 'Recorrido (km)', true], ['motor_h', 'H. motor', true], ['viaje_h', 'H. viaje', true], ['ralenti_h', 'H. ralentí', true], ['velocidad', 'Vel. máx (km/h)', true], ['alertas', 'Alertas', true]];
+      return [
+        ['periodo', 'Período'], ['placa', 'Placa'], ['unidad', 'Unidad'], ['area', 'Área'],
+        ['km', 'Recorrido (km)', true], ['motor_h', 'H. motor', true], ['viaje_h', 'H. viaje', true],
+        ['ralenti_h', 'H. ralentí', true], ['velocidad', 'Vel. máx (km/h)', true], ['alertas', 'Alertas', true],
+      ];
     case 'actividades-latlon':
-      return [['fecha', 'Fecha'], ['unidad', 'Unidad'], ['latitud', 'Latitud', true], ['longitud', 'Longitud', true], ['velocidad', 'Velocidad (km/h)', true], ['evento', 'Evento']];
+      return [
+        ['fecha', 'Fecha'], ['placa', 'Placa'], ['unidad', 'Unidad'], ['area', 'Área'],
+        ['geocerca', 'Geocerca'],
+        ['latitud', 'Latitud', true], ['longitud', 'Longitud', true],
+        ['velocidad', 'Velocidad (km/h)', true], ['evento', 'Evento'],
+      ];
     case 'actividades-detalladas':
-      return [['fecha', 'Fecha'], ['unidad', 'Unidad'], ['evento', 'Evento'], ['direccion', 'Dirección'], ['velocidad', 'Velocidad (km/h)', true]];
+      return [
+        ['fecha', 'Fecha'], ['placa', 'Placa'], ['unidad', 'Unidad'], ['area', 'Área'],
+        ['geocerca', 'Geocerca'], ['evento', 'Evento'], ['direccion', 'Dirección'],
+        ['velocidad', 'Velocidad (km/h)', true],
+      ];
     case 'geocercas-entradas': {
       const primera = AGROUPS_GEOCERCA.find((g) => g.id === agruparGeocerca)?.primeraColumna || 'Geocerca';
       return [['grupo', primera], ['unidades', 'Unidades', true], ['entradas', 'Entradas', true], ['salidas', 'Salidas', true], ['ultima_entrada', 'Última entrada']];
     }
     case 'limite-velocidad':
     case 'alertas':
-      return [['fecha', 'Fecha y hora'], ['unidad', 'Unidad'], ['evento', 'Evento'], ['velocidad', 'Velocidad (km/h)', true], ['direccion', 'Dirección']];
+      return [
+        ['fecha', 'Fecha y hora'], ['placa', 'Placa'], ['unidad', 'Unidad'], ['area', 'Área'],
+        ['evento', 'Evento'], ['velocidad', 'Velocidad (km/h)', true], ['direccion', 'Dirección'],
+      ];
     case 'ralenti':
-      return [['unidad', 'Unidad'], ['ralenti_h', 'H. ralentí', true], ['motor_h', 'H. motor', true], ['pct_ralenti', '% ralentí', true]];
+      return [
+        ['placa', 'Placa'], ['unidad', 'Unidad'], ['area', 'Área'],
+        ['ralenti_h', 'H. ralentí', true], ['motor_h', 'H. motor', true], ['pct_ralenti', '% ralentí', true],
+      ];
     case 'eventos':
       return [['evento', 'Evento'], ['total', 'Total', true]];
     case 'eventos-resumidos':
-      return [['unidad', 'Unidad'], ['stop', 'Stop'], ['pct_stop', '%', true], ['idle', 'Idle'], ['pct_idle', '%', true], ['drive', 'Drive'], ['pct_drive', '%', true], ['total', 'Total']];
+      return [
+        ['placa', 'Placa'], ['unidad', 'Unidad'], ['area', 'Área'],
+        ['stop', 'Stop'], ['pct_stop', '%', true], ['idle', 'Idle'], ['pct_idle', '%', true],
+        ['drive', 'Drive'], ['pct_drive', '%', true], ['total', 'Total'],
+      ];
     default:
-      return [['unidad', 'Unidad'], ['km', 'Recorrido (km)', true], ['motor_h', 'H. motor', true], ['viaje_h', 'H. viaje', true], ['ralenti_h', 'H. ralentí', true]];
+      return [
+        ['placa', 'Placa'], ['unidad', 'Unidad'], ['area', 'Área'],
+        ['km', 'Recorrido (km)', true], ['motor_h', 'H. motor', true],
+        ['viaje_h', 'H. viaje', true], ['ralenti_h', 'H. ralentí', true],
+      ];
   }
 }
 
-const num = (valor, decimales = 1) => numero(valor, decimales);
-const horasDe = (segundos) => num(Number(segundos || 0) / 3600, 1);
+/** Columnas de identidad (placa / unidad / área) compartidas por casi todos
+ *  los reportes: la fila cruda ya trae `placa` y `unidad` (descripción). */
+function identidadDe(f, ctx = {}) {
+  const placa = f?.placa || ctx.placa || '';
+  const unidad = f?.unidad || f?.descripcion || ctx.unidadDescripcion || '';
+  return { placa, unidad, area: codigoArea(unidad, placa) };
+}
+
+/** Geocerca del punto: "Sin dato" sin coordenadas, "Fuera de geocercas" si
+ *  las hay y no cae en ningún polígono (nunca se inventa un nombre). */
+function geocercaDePunto(lat, lon, geocercas) {
+  const la = Number(lat);
+  const lo = Number(lon);
+  if (!Number.isFinite(la) || !Number.isFinite(lo) || la === 0 || lo === 0 || !geocercas?.some((g) => ['Polygon', 'MultiPolygon'].includes(g?.geometria?.type))) return 'Sin dato';
+  return geocercaDe(la, lo, geocercas) || 'Fuera de geocercas';
+}
+
+const num = (valor, decimales = 1) => valor == null || valor === '' ? 'Sin dato' : numero(valor, decimales);
+const horasDe = (segundos) => segundos == null || segundos === '' ? 'Sin dato' : num(Number(segundos) / 3600, 1);
 const pctDe = (parte, total) => {
+  if (parte == null || parte === '') return 'Sin dato';
   const t = Number(total || 0);
   if (t <= 0) return '—';
   return `${Math.round((Number(parte || 0) / t) * 1000) / 10}%`;
@@ -192,30 +273,30 @@ function mapearFilas(report, crudas, ctx) {
   switch (report.id) {
     case 'basico':
       return crudas.map((f) => ({
-        unidad: f.placa,
+        ...identidadDe(f, ctx),
         fecha: f.ultima_fecha ? formatearFechaHora(f.ultima_fecha) : '—',
         evento: f.ultimo_evento || '—',
         direccion: f.direccion || '—',
         velocidad: num(f.ultima_velocidad, 0),
-        geocerca: f.geocerca || 'Fuera de geocercas',
+        geocerca: f.geocerca || 'Sin dato',
       }));
     case 'rendimiento':
       return crudas.map((f) => {
-        const motor = Number(f.encendido_segundos || 0);
-        const km = Number(f.km_recorridos || 0);
+        const motor = f.encendido_segundos == null ? null : Number(f.encendido_segundos);
+        const km = f.km_recorridos == null ? null : Number(f.km_recorridos);
         return {
-          unidad: f.unidad || f.placa,
+          ...identidadDe(f, ctx),
           km: num(km, 1),
           velocidad: num(f.vel_max_kmh, 0),
           motor_h: horasDe(motor),
           viaje_h: horasDe(f.viaje_segundos),
           ralenti_h: horasDe(f.ralenti_segundos),
-          rendimiento: motor > 0 ? num(km / (motor / 3600), 2) : '—',
+          rendimiento: motor > 0 && km != null ? num(km / (motor / 3600), 2) : 'Sin dato',
         };
       });
     case 'uso-motor':
       return crudas.map((f) => ({
-        unidad: f.unidad || f.placa,
+        ...identidadDe(f, ctx),
         motor_h: horasDe(f.encendido_segundos),
         ralenti_h: horasDe(f.ralenti_segundos),
         viaje_h: horasDe(f.viaje_segundos),
@@ -223,14 +304,14 @@ function mapearFilas(report, crudas, ctx) {
       }));
     case 'horas-motor':
       return crudas.map((f) => ({
-        unidad: f.unidad || f.placa,
+        ...identidadDe(f, ctx),
         motor_h: horasDe(f.encendido_segundos),
         viaje_h: horasDe(f.viaje_segundos),
         ralenti_h: horasDe(f.ralenti_segundos),
       }));
     case 'actividades-sumarizado':
       return crudas.map((f) => ({
-        unidad: f.unidad || f.placa,
+        ...identidadDe(f, ctx),
         velocidad: num(f.vel_max_kmh, 0),
         km: num(f.km_recorridos, 1),
         viaje_h: horasDe(f.viaje_segundos),
@@ -241,7 +322,7 @@ function mapearFilas(report, crudas, ctx) {
     case 'actividades':
       return crudas.map((f) => ({
         periodo: etiquetaPeriodoReporte(f, ctx.agrupar),
-        unidad: f.unidad || f.placa,
+        ...identidadDe(f, ctx),
         km: num(f.km_recorridos, 1),
         motor_h: horasDe(f.encendido_segundos),
         viaje_h: horasDe(f.viaje_segundos),
@@ -251,7 +332,7 @@ function mapearFilas(report, crudas, ctx) {
       }));
     case 'ralenti':
       return crudas.map((f) => ({
-        unidad: f.unidad || f.placa,
+        ...identidadDe(f, ctx),
         ralenti_h: horasDe(f.ralenti_segundos),
         motor_h: horasDe(f.encendido_segundos),
         pct_ralenti: pctDe(f.ralenti_segundos, f.encendido_segundos),
@@ -259,7 +340,8 @@ function mapearFilas(report, crudas, ctx) {
     case 'actividades-latlon':
       return crudas.map((f) => ({
         fecha: formatearFechaHora(f.fecha),
-        unidad: ctx.placa,
+        ...identidadDe(f, ctx),
+        geocerca: geocercaDePunto(f.latitud, f.longitud, ctx.geocercas),
         latitud: num(f.latitud, 6),
         longitud: num(f.longitud, 6),
         velocidad: num(f.velocidad, 0),
@@ -268,7 +350,8 @@ function mapearFilas(report, crudas, ctx) {
     case 'actividades-detalladas':
       return crudas.map((f) => ({
         fecha: formatearFechaHora(f.fecha),
-        unidad: ctx.placa,
+        ...identidadDe(f, ctx),
+        geocerca: geocercaDePunto(f.latitud, f.longitud, ctx.geocercas),
         evento: f.evento || '—',
         direccion: f.direccion || '—',
         velocidad: num(f.velocidad, 0),
@@ -285,7 +368,7 @@ function mapearFilas(report, crudas, ctx) {
     case 'alertas':
       return crudas.map((f) => ({
         fecha: formatearFechaHora(f.fecha),
-        unidad: f.unidad || f.placa,
+        ...identidadDe(f, ctx),
         evento: f.evento || '—',
         velocidad: num(f.velocidad, 0),
         direccion: f.direccion || '—',
@@ -297,7 +380,7 @@ function mapearFilas(report, crudas, ctx) {
       }));
     case 'eventos-resumidos':
       return calcularEventosResumidos(crudas, ctx.totalSegundos).map((f) => ({
-        unidad: f.unidad,
+        ...identidadDe(f, ctx),
         stop: formatearHMS(f.stop),
         pct_stop: f.pct_stop != null ? `${f.pct_stop}%` : '—',
         idle: formatearHMS(f.idle),
@@ -320,11 +403,16 @@ export default function ReportesPage({
 }) {
   const [selectedReportId, setSelectedReportId] = useState('actividades-sumarizado');
   const [placa, setPlaca] = useState('');
-  const [estado, setEstado] = useState('cargando');
+  // Estado inicial 'inactivo': nada se consulta hasta que el usuario lo pide
+  // (02/12/2026, "que los reportes solo se ejecuten cuando se soliciten").
+  const [estado, setEstado] = useState('inactivo');
   const [intento, setIntento] = useState(0);
   const [filas, setFilas] = useState([]);
   const [error, setError] = useState(null);
   const [rangoTexto, setRangoTexto] = useState('');
+  // Catálogo de geocercas: solo lo cargan los reportes que muestran la
+  // geocerca de cada punto (LatLon y detalladas) y solo cuando se piden.
+  const [geocercasCatalogo, setGeocercasCatalogo] = useState(null);
   // Explicación con IA del reporte (solo lectura, sobre las filas visibles).
   const [explicacion, setExplicacion] = useState(null);
   const [explicando, setExplicando] = useState(false);
@@ -372,6 +460,28 @@ export default function ReportesPage({
       ? 'Esta empresa todavía no tiene periodo cargado en agrotrack_posiciones, así que no hay cifras que mostrar.'
       : 'Esperando el periodo cargado para precargar el selector…';
 
+  // 02/12/2026 (pedido del cliente): el reporte NO se ejecuta solo. La
+  // solicitud es POR REPORTE: al cambiar de reporte hay que pedirlo otra vez;
+  // una vez pedido, cambiar el rango o los filtros lo recalcula solo.
+  const { solicitado, solicitar } = useSolicitudReporte(report?.id || '');
+
+  // Reportes que necesitan el catálogo de geocercas para la columna
+  // "Geocerca" de cada punto. Se carga solo cuando se pide el reporte.
+  const requiereGeocercas = report?.id === 'actividades-latlon' || report?.id === 'actividades-detalladas';
+  const geocercasListas = geocercasCatalogo?.empresa === empresaId ? geocercasCatalogo.filas : null;
+  const esperandoGeocercas = requiereGeocercas && geocercasListas === null;
+
+  useEffect(() => {
+    if (!solicitado || !requiereGeocercas || geocercasListas !== null || !empresaId) return undefined;
+    let cancelado = false;
+    import('../../lib/agrotrackGeocercas')
+      .then((mod) => mod.listarGeocercas(empresaId))
+      .then((filas) => { if (!cancelado) setGeocercasCatalogo({ empresa: empresaId, filas: filas || [] }); })
+      // Sin catálogo no se inventa geocerca: la columna queda "Sin dato".
+      .catch(() => { if (!cancelado) setGeocercasCatalogo({ empresa: empresaId, filas: [] }); });
+    return () => { cancelado = true; };
+  }, [solicitado, requiereGeocercas, geocercasListas, empresaId]);
+
   // Carga única por reporte: la RPC agrupa en SQL y el navegador solo recibe
   // filas agregadas (una por unidad / periodo / geocerca).
   useEffect(() => {
@@ -383,6 +493,12 @@ export default function ReportesPage({
     if (pendientePlaca || (!sinRango && pendienteDeFecha)) {
       // Nunca dejar "Calculando..." colgado: si el rango aún no está listo,
       // volvemos a inactivo y CuerpoEstado muestra el mensaje de espera.
+      setFilas([]);
+      setEstado((prev) => (prev === 'cargando' ? 'inactivo' : prev));
+      return undefined;
+    }
+    // 02/12/2026: nada se consulta hasta que el usuario pide el reporte.
+    if (!solicitado || esperandoGeocercas) {
       setFilas([]);
       setEstado((prev) => (prev === 'cargando' ? 'inactivo' : prev));
       return undefined;
@@ -451,6 +567,8 @@ export default function ReportesPage({
     pendientePlaca,
     sinRango,
     pendienteDeFecha,
+    solicitado,
+    esperandoGeocercas,
     intento,
   ]);
 
@@ -458,20 +576,35 @@ export default function ReportesPage({
   // porcentajes de "Tiempo de uso del motor" y "Eventos resumidos".
   const totalSegundos = useMemo(() => segundosDelRango(consulta, periodo), [consulta, periodo]);
 
+  // Descripción de la placa elegida en los reportes de UNA unidad (LatLon y
+  // detalladas): la RPC del recorrido solo devuelve coordenadas.
+  const unidadDescripcion = useMemo(
+    () => unidades.find((u) => u.placa === placa)?.descripcion || '',
+    [unidades, placa],
+  );
+
   const columnas = report ? columnasPara(report, 'geocerca') : [];
   const filasVisibles = useMemo(() => {
     if (!report || estado !== 'ok') return [];
     const agrupar = esGeocercas
       ? 'geocerca'
       : report.agrupar || (rango === 'dia' ? 'dia' : rango === 'mes' ? 'mes' : 'unidad');
-    return mapearFilas(report, filas, { agrupar, totalSegundos, placa });
-  }, [report, esGeocercas, esLimiteVel, estado, filas, rango, totalSegundos, placa]);
+    return mapearFilas(report, filas, {
+      agrupar,
+      totalSegundos,
+      placa,
+      geocercas: geocercasListas || [],
+      unidadDescripcion,
+    });
+  }, [report, esGeocercas, esLimiteVel, estado, filas, rango, totalSegundos, placa, geocercasListas, unidadDescripcion]);
 
   const filasMostradas = useMemo(() => {
     if (!esBasico || !opcionFiltro) return filasVisibles;
+    // La columna "Unidad" ya no es la placa: el filtro sigue siendo por placa
+    // (las opciones del selector salen del maestro de unidades).
     return filasVisibles.filter((row) => (mostrar === 'unidades'
-      ? row.unidad === opcionFiltro
-      : grupoDePlaca[String(row.unidad || '').trim()] === opcionFiltro));
+      ? row.placa === opcionFiltro
+      : grupoDePlaca[String(row.placa || '').trim()] === opcionFiltro));
   }, [esBasico, opcionFiltro, filasVisibles, mostrar, grupoDePlaca]);
 
   // Geocercas del desplegable: entradas/salidas lista las presentes en los
@@ -541,7 +674,8 @@ export default function ReportesPage({
         <div className="min-w-0">
           <h2 id="fleet-reports-heading" className="text-lg font-bold text-slate-900">Reportes del catálogo</h2>
           <p className="text-sm text-slate-500">
-            Cada reporte se calcula en la base de datos (RPC en SQL): el navegador nunca descarga las posiciones crudas.
+            Cada reporte se calcula en la base de datos (RPC en SQL) solo cuando lo solicitas: el navegador nunca
+            descarga las posiciones crudas.
           </p>
         </div>
         <span
@@ -605,6 +739,12 @@ export default function ReportesPage({
                     ) : null}
                   </div>
                   <div className="flex items-center gap-2">
+                    <BotonCalcular
+                      onClick={() => (solicitado ? setIntento((n) => n + 1) : solicitar())}
+                      cargando={estado === 'cargando'}
+                      disabled={!report?.fuente || pendiente}
+                      etiqueta={solicitado ? 'Recalcular' : 'Calcular reporte'}
+                    />
                     <button
                       type="button"
                       onClick={explicarReporte}
@@ -691,9 +831,9 @@ export default function ReportesPage({
                 >
                   {estado === 'ok' && filasGeocercas.length ? (
                     <>
-                    <div className="overflow-x-auto">
+                    <div className="max-h-[65vh] overflow-auto">
                       <table className="w-full text-xs text-slate-700">
-                        <thead>
+                        <thead className="sticky top-0 z-10 bg-white">
                           <tr className="border-b border-slate-100 text-[10px] uppercase tracking-wide text-slate-400">
                             {columnas.map(([key, label, numerica]) => (
                               <th key={key} className={`px-3 py-2.5 font-bold ${numerica ? 'text-right' : 'text-left'}`}>
@@ -705,14 +845,14 @@ export default function ReportesPage({
                         <tbody>
                           {filasTabla.map((row, index) => (
                             <tr
-                              key={`${row.unidad || row.grupo || row.evento || 'fila'}-${index}`}
+                              key={`${row.placa || row.unidad || row.grupo || row.evento || 'fila'}-${index}`}
                               className="border-b border-slate-50 hover:bg-slate-50/60"
                             >
                               {columnas.map(([key, , numerica]) => (
                                 <td
                                   key={key}
                                   className={`px-3 py-2.5 ${numerica ? 'text-right tabular-nums' : 'text-left'} ${
-                                    key === 'unidad' || key === 'grupo' || key === 'evento' ? 'font-semibold text-slate-800' : ''
+                                    key === 'placa' || key === 'unidad' || key === 'grupo' || key === 'evento' ? 'font-semibold text-slate-800' : ''
                                   }`}
                                 >
                                   {row[key] ?? '—'}
@@ -726,9 +866,7 @@ export default function ReportesPage({
                     <BotonVerMas expandido={expandido} onAlternar={alternar} total={total} />
                     </>
                   ) : estado === 'inactivo' ? (
-                    <p className="py-6 text-center text-xs text-slate-400">
-                      Esperando parámetros para calcular el reporte…
-                    </p>
+                    <AvisoCalcularReporte onCalcular={solicitar} />
                   ) : null}
                 </CuerpoEstado>
 

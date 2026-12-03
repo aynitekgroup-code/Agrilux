@@ -7,7 +7,7 @@ import {
   totalesEventosResumidos,
   formatearHMS,
 } from '../../../lib/agrotrackEventosResumidos';
-import { useRango, ControlesRango, CuerpoEstado, useLimiteFilas, BotonVerMas, BotonActualizarAhora, useFiltroUnidadGrupo, ControlesFiltroUnidadGrupo, filtrarFilasPorPlaca, RelojEnVivo } from './reportesComunes';
+import { useRango, ControlesRango, CuerpoEstado, useLimiteFilas, BotonVerMas, BotonActualizarAhora, useFiltroUnidadGrupo, ControlesFiltroUnidadGrupo, filtrarFilasPorPlaca, RelojEnVivo, useSolicitudReporte, BotonCalcular, AvisoCalcularReporte } from './reportesComunes';
 import { completarUnidadesReporte } from '../../../lib/agrotrackReporteFilas.js';
 import { codigoArea } from '../../../lib/agrotrackVisitasDia';
 
@@ -55,6 +55,9 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
     placasFiltro,
   } = useFiltroUnidadGrupo({ vehicles, empresaId });
   const placa = mostrar === 'unidades' ? opcionFiltro : '';
+  // 02/12/2026 (pedido del cliente): el reporte solo se ejecuta cuando se
+  // solicita; al entrar a la pantalla no se consulta nada.
+  const { solicitado, solicitar } = useSolicitudReporte('eventos-resumidos');
   const [estado, setEstado] = useState('inactivo');
   const [intento, setIntento] = useState(0);
   const [filas, setFilas] = useState([]);
@@ -65,14 +68,9 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
   const [modoReporte, setModoReporte] = useState('historico');
   const [ahora, setAhora] = useState(() => new Date());
 
-  // Tiempo real: el rango no se elige, es el día en curso. `ahora` avanza
-  // cada minuto, así que la consulta y el refresco de la tabla se rearman
-  // solos con la ventana 00:00 → hora actual.
+  // El rango de hoy se actualiza al cambiar de modo o solicitar el reporte.
   useEffect(() => {
-    if (modoReporte !== 'tiempo-real') return undefined;
-    setAhora(new Date());
-    const reloj = setInterval(() => setAhora(new Date()), 60 * 1000);
-    return () => clearInterval(reloj);
+    if (modoReporte === 'tiempo-real') setAhora(new Date());
   }, [modoReporte]);
 
   const consulta = useMemo(
@@ -89,14 +87,15 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
   }, [consulta?.fecha]);
 
   const textoActualizacion = modoReporte === 'tiempo-real'
-    ? 'se actualiza solo cada minuto'
+    ? 'se actualiza al solicitarlo'
     : 'se actualiza al cambiar el rango o con Actualizar';
 
   useEffect(() => {
-    if (!empresaId || pendienteDeFecha) {
+    if (!empresaId || pendienteDeFecha || !solicitado) {
       // Nunca dejar "Calculando..." colgado: si el rango aún no está listo
       // (o cambió a uno pendiente), volvemos a inactivo para que la tarjeta
       // muestre el mensaje de espera en lugar de girar para siempre.
+      // Sin solicitud no se manda NADA a la base.
       setEstado((prev) => (prev === 'cargando' ? 'inactivo' : prev));
       return undefined;
     }
@@ -125,7 +124,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
     return () => {
       cancelado = true;
     };
-  }, [empresaId, consulta, placa, pendienteDeFecha, intento]);
+  }, [empresaId, consulta, placa, pendienteDeFecha, solicitado, intento]);
 
   const filasFiltradas = useMemo(
     () => filtrarFilasPorPlaca(filas, placasFiltro, (fila) => fila?.placa),
@@ -206,7 +205,13 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
                 <Database size={12} /> Datos reales: {rangoTexto}
               </span>
             ) : null}
-            <BotonActualizarAhora onClick={() => setIntento((n) => n + 1)} disabled={estado === 'cargando' || pendienteDeFecha} cargando={estado === 'cargando'} />
+            <BotonCalcular
+              onClick={() => { if (modoReporte === 'tiempo-real') setAhora(new Date()); solicitado ? setIntento((n) => n + 1) : solicitar(); }}
+              cargando={estado === 'cargando'}
+              disabled={pendienteDeFecha || !empresaId}
+              etiqueta={solicitado ? 'Recalcular' : 'Calcular reporte'}
+            />
+            <BotonActualizarAhora onClick={() => { if (modoReporte === 'tiempo-real') setAhora(new Date()); solicitado ? setIntento((n) => n + 1) : solicitar(); }} disabled={estado === 'cargando' || pendienteDeFecha} cargando={estado === 'cargando'} />
             <button
               type="button"
               onClick={descargarExcel}
@@ -265,6 +270,10 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
         </div>
       </div>
 
+      {!pendienteDeFecha && !solicitado ? (
+        <AvisoCalcularReporte onCalcular={solicitar} />
+      ) : null}
+
       <CuerpoEstado
         pendienteDeFecha={pendienteDeFecha}
         mensajePendiente={mensajePendiente}
@@ -281,6 +290,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
                 <thead className="sticky top-0 z-10 bg-white shadow-sm">
                   <tr className="border-b border-slate-100 text-[10px] uppercase tracking-wide text-slate-400">
                     <th className="px-3 py-2.5 font-bold text-left">Placa</th>
+                    <th className="px-3 py-2.5 font-bold text-left">Unidad</th>
                     <th className="px-3 py-2.5 font-bold text-left">Área</th>
                     {COLUMNAS.map((col) => (
                       <th key={col.id} className="px-3 py-2.5 font-bold text-right">
@@ -302,6 +312,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
                         <span className="font-bold text-slate-800">{fila.placa}</span>
                         {fila.sin_datos_rango ? <span className="ml-2 text-[10px] text-amber-700">Sin datos</span> : null}
                       </td>
+                      <td className="px-3 py-1 text-slate-600">{fila.unidad || '—'}</td>
                       <td className="px-3 py-1 text-slate-600">{codigoArea(fila.unidad, fila.placa) || '—'}</td>
                       <CeldaTiempo segundos={fila.stop} pct={fila.pct_stop} clase="text-slate-700" />
                       <CeldaTiempo segundos={fila.idle} pct={fila.pct_idle} clase="text-amber-600" />
@@ -312,7 +323,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
                 </tbody>
                 <tfoot>
                   <tr className="bg-slate-50 text-slate-700 font-bold">
-                    <td className="px-3 py-2.5" colSpan={2}>
+                    <td className="px-3 py-2.5" colSpan={3}>
                       Totales de {filasCalculadas.length} unidad{filasCalculadas.length === 1 ? '' : 'es'}
                     </td>
                     <td className="px-3 py-2.5 text-right">

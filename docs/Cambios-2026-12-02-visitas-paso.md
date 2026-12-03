@@ -78,10 +78,10 @@ O, para volver al criterio anterior sin tocar la tabla, llamar a las RPC con
 
 ## 5. Resultados (noviembre, 1–30)
 
-**Estado 02/12/2026 (madrugada):** los días 01–12 ya están clasificados con
-el motor nuevo (alrededor de 45 % de sus visitas marcadas como paso). Los días
-13–30 todavía tienen `de_paso = false`: el recálculo quedó **en pausa** durante
-el alivio de la base (§7) y se reanuda con el mismo `pg_cron`.
+**Estado 02/12/2026:** terminó el recálculo de los 18 días del 13 al 30 de
+noviembre. En ese intervalo, **22 171 de 49 008 visitas (45,2 %)**
+quedaron marcadas como de paso. El job se desactivó al terminar. Esta cifra
+corresponde al 13–30, no al mes completo.
 
 Cómo se recalcula, y por qué así: un día completo tarda 35–90 s y el canal
 HTTP del Management API se corta a ~100 s (error 524 de Cloudflare), así que
@@ -112,7 +112,7 @@ select status, start_time, end_time from cron.job_run_details
  order by start_time desc limit 5;
 ```
 
-_(Los totales del mes se completan al terminar el recálculo.)_
+La comprobación visual de la capa roja para el intervalo sigue pendiente.
 
 ## 6. Dónde verlo en Agrilux
 
@@ -187,8 +187,7 @@ pendientes); `hunter-recupera-dia` a las 11:30. Todas se pueden devolver a su
 cadencia anterior con `cron.schedule` (el SQL de reversión está al final de
 `alivio2.mjs` y en los comentarios del script del cron).
 
-> El recálculo de noviembre 13–30 quedó en pausa mientras se confirmaba la
-> estabilidad; se reanuda con el mismo `pg_cron` cuando la base siga estable.
+> El recálculo de noviembre 13–30 se reanudó después y terminó (§5).
 
 ## 8. Pendientes que este cambio no resuelve
 

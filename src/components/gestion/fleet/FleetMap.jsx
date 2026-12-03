@@ -305,10 +305,15 @@ function textoResumenImportacion(resumen) {
 function FitMapToGeofences({ geoJson, vehicles = [], focusRequest, fitToken = 0, panelAbierto = false }) {
   const map = useMap();
 
-  // Firma estable de las posiciones de las unidades: evita re-encuadrar en
-  // cada render (el arreglo de vehículos puede cambiar de referencia sin
-  // cambiar coordenadas) y permite encuadrar también las máquinas al abrir
-  // (pedido del Ing. Carlos Perez: "al abrir se vea todas las unidades").
+  // Firma estable de las unidades: SOLO los ids, nunca las coordenadas.
+  // 02/12/2026 (pedido del cliente): antes la firma incluía `lat,lng`, así que
+  // CADA actualización en vivo —el reloj de Zonas y los eventos de Realtime—
+  // cambiaba la firma y el efecto de abajo volvía a encuadrar todo el mapa:
+  // los gerentes veían la pantalla "reiniciarse" sola cada pocos segundos y
+  // perdían el encuadre y las rutas que estaban mirando.
+  // Con solo los ids el encuadre cambia únicamente cuando se carga el mapa,
+  // al cambiar de empresa/modelo/menú, al aparecer una unidad nueva o cuando
+  // se pide explícitamente ("Ajustar todo" / JARVIS → fitToken).
   const unidadesFirma = useMemo(() => (
     vehicles
       .filter((v) => (
@@ -316,12 +321,14 @@ function FitMapToGeofences({ geoJson, vehicles = [], focusRequest, fitToken = 0,
         && Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lng))
         && Number(v.lat) !== 0 && Number(v.lng) !== 0
       ))
-      .map((v) => `${v.id}:${Number(v.lat).toFixed(5)},${Number(v.lng).toFixed(5)}`)
+      .map((v) => v.id)
+      .sort()
       .join('|')
   ), [vehicles]);
 
-  // Encuadra geocercas + unidades cuando cambian los datos (o cuando el
-  // asistente JARVIS pide "ajustar todo": fitToken cambia y re-encuadra).
+  // Encuadra geocercas + unidades al cargar y cuando el usuario lo pide
+  // (asistente JARVIS o botón "Ajustar todo": fitToken cambia y re-encuadra).
+  // Las posiciones en vivo NO re-encuadran (ver unidadesFirma arriba).
   useEffect(() => {
     const bounds = L.latLngBounds([]);
     try {
@@ -343,12 +350,24 @@ function FitMapToGeofences({ geoJson, vehicles = [], focusRequest, fitToken = 0,
     });
     if (bounds.isValid()) {
       map.fitBounds(bounds.pad(0.08), { maxZoom: 16, animate: false });
-      if (panelAbierto) map.panBy([0, map.getSize().y * 0.25], { animate: false });
     } else {
       map.setView([-6.78, -79.83], 13, { animate: false });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [geoJson, unidadesFirma, fitToken, map, panelAbierto]);
+  }, [geoJson, unidadesFirma, fitToken, map]);
+
+  // Desplaza el mapa hacia arriba cuando se abre/cierra el panel inferior, para
+  // que las unidades no queden tapadas. Va aparte del encuadre de arriba: así
+  // abrir el panel NO vuelve a encuadrar todo el mapa (antes sí lo hacía y se
+  // sentía como un "reinicio" de la pantalla).
+  useEffect(() => {
+    if (!panelAbierto) return;
+    try {
+      map.panBy([0, map.getSize().y * 0.25], { animate: false });
+    } catch {
+      // Mapa sin tamaño todavía: no romper la consola.
+    }
+  }, [map, panelAbierto]);
 
   // Hace zoom a la geocerca elegida cada vez que el usuario la selecciona
   // (aunque sea la misma que ya estaba seleccionada).

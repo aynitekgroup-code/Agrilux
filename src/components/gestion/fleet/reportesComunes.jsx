@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Loader2, AlertTriangle, RotateCw, CalendarClock, Database, ChevronDown, ChevronUp } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Loader2, AlertTriangle, RotateCw, CalendarClock, Database, ChevronDown, ChevronUp, Calculator } from 'lucide-react';
 import { rangoDiaLima, rangoMesLima, rangoLibreLima, formatearRango, ultimoDiaLima } from '../../../lib/agrotrackFlota';
 
 import { cargarVehiculosMaestro } from '../../../lib/agrotrackVehiculos';
@@ -242,9 +242,64 @@ export function BotonVerMas({ expandido, onAlternar, total, limite = FILAS_INICI
   );
 }
 
+/* ---------------------------------------------------------------------------
+ * 02/12/2026 · Reportes SOLO bajo demanda (pedido del cliente:
+ * "que los reportes solo se ejecuten cuando se soliciten").
+ *
+ * Antes, al entrar a la pantalla el efecto de carga corría solo: el usuario
+ * veía "Calculando…" sin haber pedido nada y la base respondía consultas que
+ * nadie había solicitado. Ahora el reporte espera.
+ *
+ * `clave` es el reporte/tarjeta elegido: la solicitud vale para ESE reporte.
+ * Al cambiar de reporte caduca y hay que pedirlo otra vez. Una vez pedido,
+ * cambiar el rango o los filtros lo recalcula solo (eso también es una
+ * solicitud del usuario: pidió ese reporte con esos criterios).
+ * ------------------------------------------------------------------------ */
+export function useSolicitudReporte(clave) {
+  const solicitud = useRef({ clave, solicitado: false });
+  const [, actualizar] = useState(0);
+  if (solicitud.current.clave !== clave) {
+    solicitud.current = { clave, solicitado: false };
+  }
+  return {
+    solicitado: Boolean(clave) && solicitud.current.solicitado,
+    solicitar: () => {
+      solicitud.current.solicitado = true;
+      actualizar((n) => n + 1);
+    },
+  };
+}
+
+/** Botón primario "Calcular reporte" (mismo estilo que "Descargar Excel"). */
+export function BotonCalcular({ onClick, cargando = false, disabled = false, etiqueta = 'Calcular reporte' }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled || cargando}
+      className="inline-flex items-center gap-1.5 rounded-lg bg-forest px-3 py-2 text-xs font-semibold text-white hover:bg-forest-dark disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+    >
+      <Calculator size={14} className={cargando ? 'animate-spin' : ''} />
+      {cargando ? 'Calculando…' : etiqueta}
+    </button>
+  );
+}
+
+/** Cuerpo de la tarjeta cuando el reporte todavía no se ha pedido. */
+export function AvisoCalcularReporte({ onCalcular, cargando = false, mensaje = null }) {
+  return (
+    <div className="p-8 flex flex-col items-center gap-3 text-slate-400">
+      <Calculator size={18} />
+      <p className="text-xs text-center leading-relaxed max-w-md">
+        {mensaje || 'Este reporte todavía no se ha calculado. Los reportes solo se ejecutan cuando se solicitan.'}
+      </p>
+      <BotonCalcular onClick={onCalcular} cargando={cargando} />
+    </div>
+  );
+}
+
 /** Número localizado con el mínimo de decimales pedido. */
-export function numero(valor, decimales = 1) {
-  const n = Number(valor);
+export function numero(valor, decimales = 1) {  const n = Number(valor);
   if (!Number.isFinite(n)) return '—';
   return n.toLocaleString('es-PE', { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
 }

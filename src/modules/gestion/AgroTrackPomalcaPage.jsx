@@ -151,8 +151,17 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
       clearTimeout(pendiente);
       pendiente = setTimeout(leer, 1500);
     });
-    const reloj = setInterval(leer, actualizarMapaCada);
-    return () => { cancelado = true; clearTimeout(pendiente); clearInterval(reloj); cancelar(); };
+    // 02/12/2026 (pedido del cliente): "debe reiniciarse solo cuando se le
+    // pida". Con "Manual" (0) no hay reloj: el mapa se actualiza solo al
+    // pedirlo y con los eventos en vivo. El encuadre ya no se mueve solo
+    // (ver FitMapToGeofences en FleetMap.jsx).
+    const reloj = actualizarMapaCada > 0 ? setInterval(leer, actualizarMapaCada) : null;
+    return () => {
+      cancelado = true;
+      clearTimeout(pendiente);
+      if (reloj) clearInterval(reloj);
+      cancelar();
+    };
   }, [empresa_activa_id, actualizarMapaCada]);
 
   const unidadesConVivo = useMemo(() => {

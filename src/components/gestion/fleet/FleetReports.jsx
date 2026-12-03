@@ -11,7 +11,7 @@ import {
   LIMITE_FILAS_ACTIVIDAD,
 } from '../../../lib/agrotrackFlota';
 import { generarResumenFlota } from '../../../lib/agrotrackInsights';
-import { rangoRapido, useLimiteFilas, BotonVerMas, BotonActualizarAhora, useFiltroUnidadGrupo, ControlesFiltroUnidadGrupo, filtrarFilasPorPlaca, RelojEnVivo } from './reportesComunes';
+import { rangoRapido, useLimiteFilas, BotonVerMas, BotonActualizarAhora, useFiltroUnidadGrupo, ControlesFiltroUnidadGrupo, filtrarFilasPorPlaca, RelojEnVivo, useSolicitudReporte, BotonCalcular, AvisoCalcularReporte } from './reportesComunes';
 import { completarUnidadesReporte, recorridoEsCero } from '../../../lib/agrotrackReporteFilas.js';
 import { codigoArea } from '../../../lib/agrotrackVisitasDia';
 
@@ -23,6 +23,7 @@ import { codigoArea } from '../../../lib/agrotrackVisitasDia';
  */
 const COLUMNAS = [
   { id: 'placa', label: 'Placa', numerica: false },
+  { id: 'unidad', label: 'Unidad', numerica: false },
   { id: 'area', label: 'Área', numerica: false },
   { id: 'periodo', label: 'Período', numerica: false },
   { id: 'km_recorridos', label: 'Recorrido (km)', numerica: true },
@@ -76,14 +77,9 @@ export default function FleetReports({ empresaId, empresaNombre = '', periodo = 
     setHastaHora((prev) => prev || `${ultimo}T23:59`);
   }, [periodo?.hasta]);
 
-  // Tiempo real: el rango no se elige, es el día en curso. `ahora` avanza
-  // cada minuto, así que la consulta y el refresco de la tabla se rearman
-  // solos con la ventana 00:00 → hora actual (igual que Status de maquinaria).
+  // El rango de hoy se actualiza al cambiar de modo o solicitar el reporte.
   useEffect(() => {
-    if (modoReporte !== 'tiempo-real') return undefined;
-    setAhora(new Date());
-    const reloj = setInterval(() => setAhora(new Date()), 60 * 1000);
-    return () => clearInterval(reloj);
+    if (modoReporte === 'tiempo-real') setAhora(new Date());
   }, [modoReporte]);
 
   const {
@@ -97,6 +93,10 @@ export default function FleetReports({ empresaId, empresaNombre = '', periodo = 
     opcionesGrupos,
   } = useFiltroUnidadGrupo({ vehicles, empresaId });
   const placa = mostrar === 'unidades' ? opcionFiltro : '';
+
+  // 02/12/2026 (pedido del cliente): el reporte solo se ejecuta cuando se
+  // solicita; al entrar a la pantalla no se consulta nada.
+  const { solicitado, solicitar } = useSolicitudReporte('actividad');
 
   const consulta = useMemo(
     () => (modoReporte === 'tiempo-real' ? rangoHoyLima(ahora) : rangoLibreLima(desdeHora, hastaHora)),
@@ -119,12 +119,13 @@ export default function FleetReports({ empresaId, empresaNombre = '', periodo = 
   }, [consulta?.fecha]);
 
   const textoActualizacion = modoReporte === 'tiempo-real'
-    ? 'se actualiza solo cada minuto'
+    ? 'se actualiza al solicitarlo'
     : 'se actualiza al cambiar el rango o con Actualizar';
 
   useEffect(() => {
-    if (!empresaId || pendienteDeFecha) {
+    if (!empresaId || pendienteDeFecha || !solicitado) {
       // Nunca dejar "Calculando..." colgado (ver FleetEventsSummary).
+      // Sin solicitud no se manda NADA a la base.
       setEstado((prev) => (prev === 'cargando' ? 'inactivo' : prev));
       return undefined;
     }
@@ -163,7 +164,7 @@ export default function FleetReports({ empresaId, empresaNombre = '', periodo = 
     return () => {
       cancelado = true;
     };
-  }, [empresaId, consulta, placa, pendienteDeFecha, intento]);
+  }, [empresaId, consulta, placa, pendienteDeFecha, solicitado, intento]);
 
   const filasFiltradas = useMemo(
     () => filtrarFilasPorPlaca(filas, placasFiltro, (fila) => fila?.placa),
@@ -295,7 +296,13 @@ export default function FleetReports({ empresaId, empresaNombre = '', periodo = 
                 <Database size={12} /> Datos reales: {rangoTexto}
               </span>
             ) : null}
-            <BotonActualizarAhora onClick={() => setIntento((n) => n + 1)} disabled={cargando || pendienteDeFecha} cargando={cargando} />
+            <BotonCalcular
+              onClick={() => { if (modoReporte === 'tiempo-real') setAhora(new Date()); solicitado ? setIntento((n) => n + 1) : solicitar(); }}
+              cargando={cargando}
+              disabled={pendienteDeFecha || !empresaId}
+              etiqueta={solicitado ? 'Recalcular' : 'Calcular reporte'}
+            />
+            <BotonActualizarAhora onClick={() => { if (modoReporte === 'tiempo-real') setAhora(new Date()); solicitado ? setIntento((n) => n + 1) : solicitar(); }} disabled={cargando || pendienteDeFecha} cargando={cargando} />
             <button
               type="button"
               onClick={generarResumen}
@@ -421,6 +428,10 @@ export default function FleetReports({ empresaId, empresaNombre = '', periodo = 
         </div>
       ) : null}
 
+      {!pendienteDeFecha && !solicitado ? (
+        <AvisoCalcularReporte onCalcular={solicitar} />
+      ) : null}
+
       {!pendienteDeFecha && cargando ? (
         <div className="p-8 flex flex-col items-center gap-2 text-slate-500">
           <Loader2 size={18} className="animate-spin" />
@@ -493,6 +504,7 @@ export default function FleetReports({ empresaId, empresaNombre = '', periodo = 
                         <span className="font-bold text-slate-800">{fila.placa}</span>
                         {fila.sin_datos_rango ? <span className="ml-1.5 text-[10px] text-amber-700">Sin data</span> : null}
                       </td>
+                      <td className="px-3 py-1 text-slate-600">{fila.unidad || '—'}</td>
                       <td className="px-3 py-1 text-slate-600">{codigoArea(fila.unidad, fila.placa) || '—'}</td>
                       <td className="px-3 py-1 whitespace-nowrap font-semibold text-slate-600">
                         {fila.sin_datos_rango ? '—' : etiquetaPeriodoReporte(fila, 'libre')}
@@ -512,7 +524,7 @@ export default function FleetReports({ empresaId, empresaNombre = '', periodo = 
               </tbody>
               <tfoot>
                 <tr className="bg-slate-50 text-slate-700 font-bold">
-                  <td className="px-3 py-2.5" colSpan={3}>
+                  <td className="px-3 py-2.5" colSpan={4}>
                     Totales de {filasConSinTelemetria.length} fila{filasConSinTelemetria.length === 1 ? '' : 's'}
                   </td>
                   <td className="px-3 py-2.5 text-right">{numero(totales.km, 1)}</td>
