@@ -15,7 +15,7 @@ test('unidades Hunter se ordenan por nombre con números naturales', () => {
   const filas = [{ unidad: 'CASE 10', equipo_id: '2' }, { unidad: 'CASE 2', equipo_id: '1' }];
   assert.deepEqual(filas.sort(compararUnidades).map((f) => f.unidad), ['CASE 2', 'CASE 10']);
 });
-import { calcularEventosResumidos } from '../src/lib/agrotrackEventosResumidos.js';
+import { calcularEventosResumidos, segundosDelDia } from '../src/lib/agrotrackEventosResumidos.js';
 import { recortarVisitasConSql } from '../src/lib/agrotrackVisitasDia.js';
 import { readFileSync } from 'node:fs';
 
@@ -49,6 +49,14 @@ test('un rango con huecos no convierte tiempo no observado en Stop', () => {
   assert.equal(fila.pct_stop, null);
   assert.equal(fila.drive, 30);
   assert.equal(fila.idle, 30);
+});
+
+test('duración diaria respeta medianoche Perú y extremos parciales', () => {
+  const consulta = { desde: '2026-12-01T12:00:00-05:00', hasta: '2026-12-03T06:00:00-05:00' };
+  assert.equal(segundosDelDia('2026-12-01', consulta, null), 12 * 3600);
+  assert.equal(segundosDelDia('2026-12-02', consulta, null), 24 * 3600);
+  assert.equal(segundosDelDia('2026-12-03', consulta, null), 6 * 3600);
+  assert.equal(segundosDelDia('2026-12-04', consulta, null), null);
 });
 
 test('sin reportar aplica 8/16/24/48 h y conserva estados para Excel', () => {

@@ -37,6 +37,19 @@ export function segundosDelRango(consulta, periodo) {
   return Math.round((fin - inicio) / 1000);
 }
 
+/** Intersección del rango y un día calendario de Perú, sin ampliar datos. */
+export function segundosDelDia(dia, consulta, periodo) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dia || ''))) return null;
+  const inicioDia = Date.parse(`${dia}T00:00:00-05:00`);
+  const desde = Date.parse(consulta?.desde || '');
+  const hasta = Date.parse(consulta?.hasta || '');
+  if (![inicioDia, desde, hasta].every(Number.isFinite)) return null;
+  const inicio = Math.max(inicioDia, desde);
+  const fin = Math.min(inicioDia + 86400000, hasta);
+  if (fin <= inicio) return null;
+  return segundosDelRango({ desde: new Date(inicio).toISOString(), hasta: new Date(fin).toISOString() }, periodo);
+}
+
 /** Segundos -> "HH:MM:SS" (las horas no se limitan a 24: un mes da 720:00:00). */
 export function formatearHMS(segundos) {
   const s = Math.max(0, Math.round(Number(segundos || 0)));
@@ -76,6 +89,7 @@ export function calcularEventosResumidos(filas, totalSegundos) {
     const pctIdle = valido ? porcentaje(idle, total) : null;
     const pctStop = null;
     return {
+      ...f,
       placa: f.placa,
       unidad: f.unidad || f.placa,
       stop,

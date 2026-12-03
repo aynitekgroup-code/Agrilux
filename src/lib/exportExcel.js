@@ -343,6 +343,7 @@ export function exportarEventosResumidosExcel(filas, { totalSegundos = null, ran
   const datos = calculadas.map((f) => ({
     'Placa': f.placa,
     'Área': codigoArea(f.unidad, f.placa) || '',
+    'Fecha': f.periodo || '',
     'Total Stop': f.stop == null ? '' : formatearHMS(f.stop),
     'Stop %': f.pct_stop,
     'Total Idle': f.total == null ? '' : formatearHMS(f.idle),
@@ -358,6 +359,7 @@ export function exportarEventosResumidosExcel(filas, { totalSegundos = null, ran
   datos.push({
     'Placa': 'TOTALES',
     'Área': `${calculadas.length} unidad(es)`,
+    'Fecha': '',
     'Total Stop': totales.stop == null ? '' : formatearHMS(totales.stop),
     'Stop %': totales.pct_stop,
     'Total Idle': totales.total > 0 ? formatearHMS(totales.idle) : '',
@@ -369,7 +371,7 @@ export function exportarEventosResumidosExcel(filas, { totalSegundos = null, ran
 
   const ws = XLSX.utils.json_to_sheet(datos);
   ws['!cols'] = [
-    { wch: 12 }, { wch: 30 }, { wch: 13 }, { wch: 9 },
+    { wch: 12 }, { wch: 30 }, { wch: 14 }, { wch: 13 }, { wch: 9 },
     { wch: 13 }, { wch: 9 }, { wch: 13 }, { wch: 10 }, { wch: 13 }, { wch: 42 },
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'Eventos resumidos');

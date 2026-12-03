@@ -3,6 +3,7 @@ import { Database, FileSpreadsheet, Timer, CircleStop, Radio } from 'lucide-reac
 import { obtenerActividadFlota, rangoHoyLima } from '../../../lib/agrotrackFlota';
 import {
   segundosDelRango,
+  segundosDelDia,
   calcularEventosResumidos,
   totalesEventosResumidos,
   formatearHMS,
@@ -106,10 +107,11 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
       desde: consulta.desde,
       hasta: consulta.hasta,
       placa: placa || null,
-      agrupar: 'unidad',
+      agrupar: 'dia',
     })
       .then((resultado) => {
         if (cancelado) return;
+        if (resultado.length >= 1000) throw new Error('El reporte alcanzó el límite de filas. Reduce el rango para evitar resultados incompletos.');
         setFilas(resultado);
         setEstado(resultado.length ? 'ok' : 'vacio');
         setRangoTexto(consulta.texto);
@@ -138,12 +140,13 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
     [consulta, periodo, modoReporte],
   );
 
-  const filasCalculadas = useMemo(
-    () => calcularEventosResumidos(completarUnidadesReporte(
-      filasFiltradas, filtrarFilasPorPlaca(unidades, placasFiltro),
-    ), totalSegundos),
-    [filasFiltradas, totalSegundos, unidades, placasFiltro]
-  );
+  const filasCalculadas = useMemo(() => completarUnidadesReporte(
+    filasFiltradas, filtrarFilasPorPlaca(unidades, placasFiltro),
+  ).map((fila) => {
+    const duracion = segundosDelDia(fila.periodo, consulta, modoReporte === 'tiempo-real' ? null : periodo);
+    const sinDatos = fila.sin_datos_rango || Number(fila.posiciones) === 0;
+    return calcularEventosResumidos([{ ...fila, sin_datos_rango: sinDatos }], duracion)[0];
+  }), [filasFiltradas, unidades, placasFiltro, consulta, modoReporte, periodo]);
 
   // Tabla limitada a 15 filas; totales, filtros y Excel usan todo.
   const { filasVistas, expandido, alternar, total } = useLimiteFilas(filasCalculadas);
@@ -291,6 +294,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
                   <tr className="border-b border-slate-100 text-[10px] uppercase tracking-wide text-slate-400">
                     <th className="px-3 py-2.5 font-bold text-left">Placa</th>
                     <th className="px-3 py-2.5 font-bold text-left">Área</th>
+                    <th className="px-3 py-2.5 font-bold text-left">Fecha</th>
                     {COLUMNAS.map((col) => (
                       <th key={col.id} className="px-3 py-2.5 font-bold text-right">
                         {col.id === 'stop' ? (
@@ -306,12 +310,13 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
                 </thead>
                 <tbody>
                   {filasVistas.map((fila) => (
-                    <tr key={fila.placa} className="border-b border-slate-50 hover:bg-slate-50/60">
+                    <tr key={`${fila.placa}-${fila.periodo || 'sin-datos'}`} className="border-b border-slate-50 hover:bg-slate-50/60">
                       <td className="px-3 py-1 whitespace-nowrap">
                         <span className="font-bold text-slate-800">{fila.placa}</span>
                         {fila.sin_datos_rango ? <span className="ml-2 text-[10px] text-amber-700">Sin datos</span> : null}
                       </td>
                       <td className="px-3 py-1 text-slate-600">{codigoArea(fila.unidad, fila.placa) || '—'}</td>
+                      <td className="px-3 py-1 text-slate-600">{fila.periodo || 'Sin dato'}</td>
                       <CeldaTiempo segundos={fila.stop} pct={fila.pct_stop} clase="text-slate-700" />
                       <CeldaTiempo segundos={fila.idle} pct={fila.pct_idle} clase="text-amber-600" />
                       <CeldaTiempo segundos={fila.drive} pct={fila.pct_drive} clase="text-emerald-700" />
@@ -321,8 +326,8 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
                 </tbody>
                 <tfoot>
                   <tr className="bg-slate-50 text-slate-700 font-bold">
-                    <td className="px-3 py-2.5" colSpan={2}>
-                      Totales de {filasCalculadas.length} unidad{filasCalculadas.length === 1 ? '' : 'es'}
+                    <td className="px-3 py-2.5" colSpan={3}>
+                      Totales de {filasCalculadas.length} fila{filasCalculadas.length === 1 ? '' : 's'}
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       {totales.stop != null ? formatearHMS(totales.stop) : '—'}
