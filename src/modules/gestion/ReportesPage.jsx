@@ -4,7 +4,6 @@ import {
   obtenerActividadFlota,
   obtenerAlertasFlota,
   obtenerConteoEventos,
-  obtenerRecorridoFlota,
   formatearFechaHora,
   etiquetaPeriodoReporte,
 } from '../../lib/agrotrackFlota';
@@ -558,10 +557,7 @@ export default function ReportesPage({
         case 'conteo':
           return obtenerConteoEventos(empresaId);
         case 'recorrido':
-          if (report.id === 'paradas-observadas') {
-            return leerPosicionesReporte(supabase, { empresaId, placa, desde, hasta, cancelado: () => cancelado });
-          }
-          return obtenerRecorridoFlota(empresaId, { placa, desde, hasta });
+          return leerPosicionesReporte(supabase, { empresaId, placa, desde, hasta, cancelado: () => cancelado });
         default:
           return Promise.resolve([]);
       }
@@ -850,7 +846,7 @@ export default function ReportesPage({
 
                 {requierePlaca ? (
                   <p className="px-4 py-2 text-xs text-amber-700">
-                    {report.id === 'paradas-observadas' ? 'El rango está limitado a 24 horas y 5000 posiciones sin muestreo. ' : 'El recorrido usa hasta 900 puntos seleccionados; puede no incluir todos los eventos del rango. '}
+                    El rango está limitado a 24 horas y 5000 posiciones sin muestreo. Las posiciones que se incorporen durante la consulta pueden no aparecer; vuelve a calcular si hay una importación en curso.{' '}
                     El enlace abre la ubicación observada en un mapa externo, sin superponer los polígonos de Agrilux.
                     {report.id === 'paradas-observadas' ? ' Los intervalos son entre posiciones con velocidad cero; no confirman una parada continua ni el estado del motor.' : ''}
                   </p>
