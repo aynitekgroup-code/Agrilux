@@ -34,7 +34,7 @@ import {
   etiquetaPeriodoReporte,
   ultimoDiaLima,
 } from '../../../lib/agrotrackFlota';
-import { useRango, ControlesRango, CuerpoEstado, numero, useLimiteFilas, BotonVerMas, BotonActualizarAhora, useFiltroUnidadGrupo, ControlesFiltroUnidadGrupo, filtrarFilasPorPlaca, AvisoUnidadesSinTelemetria } from './reportesComunes';
+import { useRango, ControlesRango, CuerpoEstado, numero, useLimiteFilas, BotonVerMas, BotonActualizarAhora, useFiltroUnidadGrupo, ControlesFiltroUnidadGrupo, filtrarFilasPorPlaca, AvisoUnidadesSinTelemetria, useSolicitudReporte, BotonCalcular, AvisoCalcularReporte } from './reportesComunes';
 import { normalizarPlaca } from '../../../lib/agrotrackGrupos';
 import { agruparPorDivision, aplanarGrupos, nombreDivision, normalizarDivision, DIVISIONES_RESALTADAS } from '../../../lib/agrotrackDivisiones';
 import {
@@ -89,9 +89,10 @@ function CardEventos({ empresaId, periodo, fuente, vehicles = [] }) {
   const [rangoTexto, setRangoTexto] = useState('');
   const [intento, setIntento] = useState(0);
   const [descargaError, setDescargaError] = useState(null);
+  const { solicitado, solicitar } = useSolicitudReporte('entradas-salidas');
 
   useEffect(() => {
-    if (!empresaId || pendienteDeFecha) {
+    if (!empresaId || pendienteDeFecha || !solicitado) {
       // Nunca dejar "Calculando..." colgado (ver FleetEventsSummary).
       setEstado((prev) => (prev === 'cargando' ? 'inactivo' : prev));
       return undefined;
@@ -120,7 +121,7 @@ function CardEventos({ empresaId, periodo, fuente, vehicles = [] }) {
     return () => {
       cancelado = true;
     };
-  }, [empresaId, consulta, agrupar, pendienteDeFecha, intento, placasFiltro]);
+  }, [empresaId, consulta, agrupar, pendienteDeFecha, intento, placasFiltro, solicitado]);
 
   const unidadesSinTelemetria = useMemo(() => {
     if (placasFiltro == null) return unidadesSinPosicion;
@@ -175,7 +176,8 @@ function CardEventos({ empresaId, periodo, fuente, vehicles = [] }) {
                 <Database size={12} /> Datos reales: {rangoTexto}
               </span>
             ) : null}
-            <BotonActualizarAhora onClick={() => setIntento((n) => n + 1)} disabled={estado === 'cargando' || pendienteDeFecha} cargando={estado === 'cargando'} />
+            <BotonCalcular onClick={() => (solicitado ? setIntento((n) => n + 1) : solicitar())} cargando={estado === 'cargando'} disabled={!empresaId || pendienteDeFecha} etiqueta={solicitado ? 'Recalcular' : 'Calcular reporte'} />
+            <BotonActualizarAhora onClick={() => (solicitado ? setIntento((n) => n + 1) : solicitar())} disabled={estado === 'cargando' || pendienteDeFecha} cargando={estado === 'cargando'} />
             <button
               type="button"
               onClick={descargarExcel}
@@ -219,6 +221,7 @@ function CardEventos({ empresaId, periodo, fuente, vehicles = [] }) {
         </div>
       </div>
 
+      {!solicitado && !pendienteDeFecha ? <AvisoCalcularReporte onCalcular={solicitar} /> : null}
       <CuerpoEstado
         pendienteDeFecha={pendienteDeFecha}
         mensajePendiente={mensajePendiente}

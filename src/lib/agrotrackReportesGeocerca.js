@@ -99,6 +99,9 @@ export async function obtenerEventosGeocerca(
   { desde = null, hasta = null, agrupar = 'geocerca', limite = LIMITE_EVENTOS_GEOCERCA, placas = null } = {}
 ) {
   if (!empresaId) return [];
+  // [] significa que el grupo elegido no contiene unidades; null significa
+  // todas. No enviar [] como NULL: devolvería datos de toda la flota.
+  if (Array.isArray(placas) && placas.length === 0) return [];
   const params = { p_empresa_id: empresaId, p_desde: desde, p_hasta: hasta, p_agrupar: agrupar, p_limite: limite };
   if (Array.isArray(placas) && placas.length) params.p_placas = placas;
   return llamarRpc(
