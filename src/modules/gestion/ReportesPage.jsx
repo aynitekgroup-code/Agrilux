@@ -381,7 +381,7 @@ function mapearFilas(report, crudas, ctx) {
     case 'eventos-resumidos':
       return calcularEventosResumidos(crudas, ctx.totalSegundos).map((f) => ({
         ...identidadDe(f, ctx),
-        stop: formatearHMS(f.stop),
+        stop: f.stop == null ? 'Sin dato' : formatearHMS(f.stop),
         pct_stop: f.pct_stop != null ? `${f.pct_stop}%` : '—',
         idle: formatearHMS(f.idle),
         pct_idle: f.pct_idle != null ? `${f.pct_idle}%` : '—',

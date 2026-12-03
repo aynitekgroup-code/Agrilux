@@ -18,8 +18,8 @@ import { codigoArea } from '../../../lib/agrotrackVisitasDia';
  * porcentajes sobre el rango.
  *
  * Los segundos salen de la RPC agrotrack_actividad_flota (agrupar 'unidad'):
- * Drive = viaje_segundos, Idle = ralenti_segundos y Stop = total del rango −
- * encendido, así los tres porcentajes suman 100%. Solo se descargan filas ya
+ * Drive = viaje_segundos, Idle = ralenti_segundos y Stop queda sin dato si la
+ * fuente no entrega tiempo apagado observado. Solo se descargan filas ya
  * agregadas por SQL (una por unidad), nunca las +100 mil posiciones.
  */
 const COLUMNAS = [
@@ -325,7 +325,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
                       Totales de {filasCalculadas.length} unidad{filasCalculadas.length === 1 ? '' : 'es'}
                     </td>
                     <td className="px-3 py-2.5 text-right">
-                      {totales.total > 0 ? formatearHMS(totales.stop) : '—'}
+                      {totales.stop != null ? formatearHMS(totales.stop) : '—'}
                       <span className="ml-1.5 text-[10px] font-normal text-slate-500">
                         {totales.pct_stop != null ? `${totales.pct_stop}%` : '—'}
                       </span>
@@ -351,7 +351,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
             <BotonVerMas expandido={expandido} onAlternar={alternar} total={total} />
 
             <p className="px-4 py-2 text-[10px] text-slate-400 border-t border-slate-50">
-              Total del rango: {formatearHMS(totalSegundos)} · Stop + Idle + Drive = 100% en cada fila.
+              Total del rango: {formatearHMS(totalSegundos)} · Stop no disponible: no se atribuye la falta de señal a una parada.
             </p>
           </>
         ) : null}
@@ -366,7 +366,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
           'Aún no hay datos reales para esta empresa.'
         )}
         <span className="block mt-0.5">
-          Drive: encendido y &gt; 5 km/h · Idle: encendido y ≤ 5 km/h · Stop: tiempo del rango sin motor encendido · hora de Perú.
+          Drive: encendido y &gt; 5 km/h · Idle: encendido y ≤ 5 km/h · Stop: sin dato hasta contar con tiempo apagado observado · hora de Perú.
         </span>
       </p>
     </div>

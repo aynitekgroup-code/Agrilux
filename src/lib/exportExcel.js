@@ -343,7 +343,7 @@ export function exportarEventosResumidosExcel(filas, { totalSegundos = null, ran
   const datos = calculadas.map((f) => ({
     'Placa': f.placa,
     'Área': codigoArea(f.unidad, f.placa) || '',
-    'Total Stop': f.total == null ? '' : formatearHMS(f.stop),
+    'Total Stop': f.stop == null ? '' : formatearHMS(f.stop),
     'Stop %': f.pct_stop,
     'Total Idle': f.total == null ? '' : formatearHMS(f.idle),
     'Idle %': f.pct_idle,
@@ -358,7 +358,7 @@ export function exportarEventosResumidosExcel(filas, { totalSegundos = null, ran
   datos.push({
     'Placa': 'TOTALES',
     'Área': `${calculadas.length} unidad(es)`,
-    'Total Stop': totales.total > 0 ? formatearHMS(totales.stop) : '',
+    'Total Stop': totales.stop == null ? '' : formatearHMS(totales.stop),
     'Stop %': totales.pct_stop,
     'Total Idle': totales.total > 0 ? formatearHMS(totales.idle) : '',
     'Idle %': totales.pct_idle,
@@ -381,7 +381,7 @@ export function exportarEventosResumidosExcel(filas, { totalSegundos = null, ran
     { Concepto: 'Fuente', Detalle: 'public.agrotrack_posiciones (agrotrack_actividad_flota); Stop/Idle/Drive derivados de esas filas agregadas' },
     { Concepto: 'Drive', Detalle: 'Motor encendido y velocidad > 5 km/h' },
     { Concepto: 'Idle', Detalle: 'Motor encendido y velocidad <= 5 km/h' },
-    { Concepto: 'Stop', Detalle: 'Tiempo del rango sin motor encendido (total del rango − encendido)' },
+    { Concepto: 'Stop', Detalle: 'Sin dato: el tiempo no observado no se atribuye a una parada.' },
     { Concepto: 'Total', Detalle: `Duración del rango${totalSegundos ? ` (${formatearHMS(totalSegundos)})` : ''}, limitada al periodo realmente cargado` },
     { Concepto: 'Porcentajes', Detalle: 'Stop + Idle + Drive = 100% en cada fila (Stop se cierra por resta)' },
     { Concepto: 'Recorrido', Detalle: 'Haversine entre puntos consecutivos, tramos <= 10 min, saltos >= 5 km descartados' },

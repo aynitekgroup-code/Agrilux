@@ -43,6 +43,14 @@ test('sin datos NO se convierte en 100% Stop ni inventa horas apagada', () => {
   assert.equal(filas[0].total, null);
 });
 
+test('un rango con huecos no convierte tiempo no observado en Stop', () => {
+  const [fila] = calcularEventosResumidos([{ placa: 'A', encendido_segundos: 60, viaje_segundos: 30, ralenti_segundos: 30 }], 86400);
+  assert.equal(fila.stop, null);
+  assert.equal(fila.pct_stop, null);
+  assert.equal(fila.drive, 30);
+  assert.equal(fila.idle, 30);
+});
+
 test('sin reportar aplica 8/16/24/48 h y conserva estados para Excel', () => {
   const ahora = new Date('2026-11-23T12:00:00Z');
   const filas = [

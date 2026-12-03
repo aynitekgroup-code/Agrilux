@@ -4,9 +4,8 @@
  *
  * Los segundos de Drive e Idle salen de la RPC agrotrack_actividad_flota
  * (mismo criterio único que el reporte de actividad: viaje = encendido y
- * velocidad > 5 km/h; ralentí = encendido y <= 5 km/h). Stop es el resto
- * del rango sin motor encendido (total − encendido), de modo que los tres
- * porcentajes suman siempre 100%.
+ * velocidad > 5 km/h; ralentí = encendido y <= 5 km/h). La RPC no aporta
+ * tiempo apagado observado, por lo que Stop permanece sin dato.
  *
  * El total del rango es la duración del periodo consultado, limitada al
  * periodo realmente cargado (intersección con min/max(fecha) de la empresa),
@@ -70,14 +69,12 @@ export function calcularEventosResumidos(filas, totalSegundos) {
     };
     const drive = Number(f.viaje_segundos || 0);
     const idle = Number(f.ralenti_segundos || 0);
-    const encendido = Number(f.encendido_segundos || 0);
-    // Por el criterio único encendido = viaje + ralentí, y la suma de los
-    // tramos nunca supera la duración del rango: stop queda >= 0.
-    const stop = valido ? Math.max(0, total - encendido) : 0;
-    // El stop se cierra con la resta para que los tres sumen exacto 100.
+    // La RPC no entrega tiempo apagado ni cobertura por unidad: el resto del
+    // rango incluye huecos sin señal y no puede identificarse como Stop.
+    const stop = null;
     const pctDrive = valido ? porcentaje(drive, total) : null;
     const pctIdle = valido ? porcentaje(idle, total) : null;
-    const pctStop = valido ? Math.round((100 - pctDrive - pctIdle) * 10) / 10 : null;
+    const pctStop = null;
     return {
       placa: f.placa,
       unidad: f.unidad || f.placa,
@@ -95,7 +92,7 @@ export function calcularEventosResumidos(filas, totalSegundos) {
 /** Totales del pie (la flota completa): sumas y porcentajes sobre la suma. */
 export function totalesEventosResumidos(filas) {
   const suma = (campo) => (filas || []).reduce((s, f) => s + Number(f[campo] || 0), 0);
-  const stop = suma('stop');
+  const stop = null;
   const idle = suma('idle');
   const drive = suma('drive');
   const total = suma('total');
@@ -107,7 +104,7 @@ export function totalesEventosResumidos(filas) {
     idle,
     drive,
     total,
-    pct_stop: valido ? Math.round((100 - pctDrive - pctIdle) * 10) / 10 : null,
+    pct_stop: null,
     pct_idle: pctIdle,
     pct_drive: pctDrive,
   };
