@@ -14,6 +14,7 @@ import { obtenerEventosGeocerca, obtenerEstadoUnidadesFlota } from '../../lib/ag
 import { codigoArea } from '../../lib/agrotrackVisitasDia';
 import { geocercaDe } from '../../lib/zonarVelocidadesCore';
 import { enlaceUbicacion } from '../../lib/enlaceUbicacion';
+import { paradasObservadas } from '../../lib/paradasObservadas';
 import {
   segundosDelRango,
   calcularEventosResumidos,
@@ -59,6 +60,7 @@ const REPORTS = [
   { id: 'horas-motor', label: 'Horas totales de motor', group: 'Rendimientos', fuente: 'actividad', agrupar: 'unidad' },
   { id: 'actividades-sumarizado', label: 'Actividades (sumarizado)', group: 'Actividades', fuente: 'actividad', agrupar: 'unidad' },
   { id: 'actividades', label: 'Actividades', group: 'Actividades', fuente: 'actividad' },
+  { id: 'paradas-observadas', label: 'Paradas observadas', group: 'Actividades', fuente: 'recorrido' },
   { id: 'actividades-latlon', label: 'Actividades - LatLon', group: 'Actividades', fuente: 'recorrido' },
   { id: 'actividades-detalladas', label: 'Actividades detalladas', group: 'Actividades', fuente: 'recorrido' },
   { id: 'dot-horas', label: 'DOT - Horas de servicio', group: 'Alertas y eventos', fuente: null },
@@ -211,6 +213,12 @@ function columnasPara(report, agruparGeocerca) {
         ['geocerca', 'Geocerca'], ['evento', 'Evento'], ['direccion', 'Dirección'],
         ['velocidad', 'Velocidad (km/h)', true], ['mapa', 'Mapa'],
       ];
+    case 'paradas-observadas':
+      return [
+        ['placa', 'Placa'], ['area', 'Área'], ['geocerca', 'Geocerca'],
+        ['inicio', 'Primera posición'], ['fin', 'Última posición'], ['duracion', 'Intervalo entre posiciones'],
+        ['evento', 'Evento'], ['direccion', 'Dirección'], ['mapa', 'Mapa'],
+      ];
     case 'geocercas-entradas': {
       const primera = AGROUPS_GEOCERCA.find((g) => g.id === agruparGeocerca)?.primeraColumna || 'Geocerca';
       return [['grupo', primera], ['unidades', 'Unidades', true], ['entradas', 'Entradas', true], ['salidas', 'Salidas', true], ['ultima_entrada', 'Última entrada']];
@@ -359,6 +367,17 @@ function mapearFilas(report, crudas, ctx) {
         velocidad: num(f.velocidad, 0),
         mapa: enlaceUbicacion(f.latitud, f.longitud),
       }));
+    case 'paradas-observadas':
+      return paradasObservadas(crudas).map((f) => ({
+        ...identidadDe({}, ctx),
+        inicio: formatearFechaHora(f.inicio),
+        fin: formatearFechaHora(f.fin),
+        duracion: formatearHMS(f.segundos),
+        geocerca: geocercaDePunto(f.latitud, f.longitud, ctx.geocercas),
+        evento: f.evento || 'Sin dato',
+        direccion: f.direccion || 'Sin dato',
+        mapa: enlaceUbicacion(f.latitud, f.longitud),
+      }));
     case 'geocercas-entradas':
       return crudas.map((f) => ({
         grupo: f.grupo,
@@ -470,7 +489,7 @@ export default function ReportesPage({
 
   // Reportes que necesitan el catálogo de geocercas para la columna
   // "Geocerca" de cada punto. Se carga solo cuando se pide el reporte.
-  const requiereGeocercas = report?.id === 'actividades-latlon' || report?.id === 'actividades-detalladas';
+  const requiereGeocercas = report?.id === 'actividades-latlon' || report?.id === 'actividades-detalladas' || report?.id === 'paradas-observadas';
   const geocercasListas = geocercasCatalogo?.empresa === empresaId ? geocercasCatalogo.filas : null;
   const esperandoGeocercas = requiereGeocercas && geocercasListas === null;
 
@@ -546,6 +565,9 @@ export default function ReportesPage({
     cargar()
       .then((resultado) => {
         if (cancelado) return;
+        if (report.id === 'paradas-observadas' && (resultado || []).length >= 900) {
+          throw new Error('El recorrido alcanzó el límite de puntos. Reduce el rango para revisar las observaciones.');
+        }
         setFilas(resultado || []);
         setEstado((resultado || []).length ? 'ok' : 'vacio');
         setRangoTexto(consulta.texto || '');
@@ -828,6 +850,7 @@ export default function ReportesPage({
                   <p className="px-4 py-2 text-xs text-amber-700">
                     El recorrido usa hasta 900 puntos seleccionados; puede no incluir todos los eventos del rango.
                     El enlace abre la ubicación observada en un mapa externo, sin superponer los polígonos de Agrilux.
+                    {report.id === 'paradas-observadas' ? ' Los intervalos son entre posiciones con velocidad cero; no confirman una parada continua ni el estado del motor.' : ''}
                   </p>
                 ) : null}
                 <CuerpoEstado
