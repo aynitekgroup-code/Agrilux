@@ -61,6 +61,7 @@ const REPORTS = [
   { id: 'horas-motor', label: 'Horas totales de motor', group: 'Rendimientos', fuente: 'actividad', agrupar: 'unidad' },
   { id: 'actividades-sumarizado', label: 'Actividades (sumarizado)', group: 'Actividades', fuente: 'actividad', agrupar: 'unidad' },
   { id: 'actividades', label: 'Actividades', group: 'Actividades', fuente: 'actividad' },
+  { id: 'diario-unificado', label: 'Diario unificado · Zonar (parcial)', group: 'Actividades', fuente: 'actividad', agrupar: 'dia' },
   { id: 'paradas-observadas', label: 'Paradas observadas', group: 'Actividades', fuente: 'recorrido' },
   { id: 'actividades-latlon', label: 'Actividades - LatLon', group: 'Actividades', fuente: 'recorrido' },
   { id: 'actividades-detalladas', label: 'Actividades detalladas', group: 'Actividades', fuente: 'recorrido' },
@@ -201,6 +202,13 @@ function columnasPara(report, agruparGeocerca) {
         ['km', 'Recorrido (km)', true], ['motor_h', 'H. motor', true], ['viaje_h', 'H. viaje', true],
         ['ralenti_h', 'H. ralentí', true], ['velocidad', 'Vel. máx (km/h)', true], ['alertas', 'Alertas', true],
       ];
+    case 'diario-unificado':
+      return [
+        ['periodo', 'Día'], ['placa', 'Placa'], ['area', 'Área'], ['geocerca', 'Geocerca'],
+        ['conductor', 'Conductor'], ['km', 'Recorrido estimado (km)', true],
+        ['velocidad', 'Vel. máx (km/h)', true], ['alertas', 'Alertas registradas', true],
+        ['posiciones', 'Posiciones', true], ['maniobras', 'Maniobras bruscas'],
+      ];
     case 'actividades-latlon':
       return [
         ['fecha', 'Fecha'], ['placa', 'Placa'], ['unidad', 'Unidad'], ['area', 'Área'],
@@ -340,6 +348,21 @@ function mapearFilas(report, crudas, ctx) {
         velocidad: num(f.vel_max_kmh, 0),
         alertas: num(f.alertas, 0),
       }));
+    case 'diario-unificado':
+      return crudas.map((f) => {
+        const tienePosiciones = Number(f.posiciones) > 0;
+        return {
+          periodo: f.periodo || 'Sin dato',
+          ...identidadDe(f, ctx),
+          geocerca: 'Sin dato',
+          conductor: 'Sin dato',
+          km: Number(f.posiciones) >= 2 ? num(f.km_recorridos, 1) : 'Sin dato',
+          velocidad: tienePosiciones ? num(f.vel_max_kmh, 0) : 'Sin dato',
+          alertas: tienePosiciones ? num(f.alertas, 0) : 'Sin dato',
+          posiciones: tienePosiciones ? num(f.posiciones, 0) : 'Sin dato',
+          maniobras: 'Sin dato',
+        };
+      });
     case 'ralenti':
       return crudas.map((f) => ({
         ...identidadDe(f, ctx),
@@ -542,7 +565,12 @@ export default function ReportesPage({
       switch (report.fuente) {
         case 'actividad': {
           const agrupar = report.agrupar || (rango === 'dia' ? 'dia' : rango === 'mes' ? 'mes' : 'unidad');
-          return obtenerActividadFlota(empresaId, { desde, hasta, agrupar });
+          return obtenerActividadFlota(empresaId, { desde, hasta, agrupar }).then((resultado) => {
+            if (report.id === 'diario-unificado' && resultado.length >= 1000) {
+              throw new Error('El reporte podría superar 1000 filas. Reduce el rango para evitar resultados incompletos.');
+            }
+            return resultado;
+          });
         }
         case 'alertas': {
           const placas = esLimiteVel ? placasFiltro : null;
@@ -849,6 +877,11 @@ export default function ReportesPage({
                     El rango está limitado a 24 horas y 5000 posiciones sin muestreo. Las posiciones que se incorporen durante la consulta pueden no aparecer; vuelve a calcular si hay una importación en curso.{' '}
                     El enlace abre la ubicación observada en un mapa externo, sin superponer los polígonos de Agrilux.
                     {report.id === 'paradas-observadas' ? ' Los intervalos son entre posiciones con velocidad cero; no confirman una parada continua ni el estado del motor.' : ''}
+                  </p>
+                ) : null}
+                {report.id === 'diario-unificado' ? (
+                  <p className="px-4 py-2 text-xs text-amber-700">
+                    Vista parcial basada en posiciones Zonar, no una réplica del proveedor. El recorrido es estimado; las alertas incluyen solo alta velocidad y pánico. Geocerca, conductor y maniobras figuran sin dato hasta validar su fuente. Los días sin filas no prueban ausencia de actividad.
                   </p>
                 ) : null}
                 <CuerpoEstado
