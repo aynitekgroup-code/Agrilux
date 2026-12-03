@@ -23,7 +23,6 @@ import { codigoArea } from '../../../lib/agrotrackVisitasDia';
  */
 const COLUMNAS = [
   { id: 'placa', label: 'Placa', numerica: false },
-  { id: 'unidad', label: 'Unidad', numerica: false },
   { id: 'area', label: 'Área', numerica: false },
   { id: 'periodo', label: 'Período', numerica: false },
   { id: 'km_recorridos', label: 'Recorrido (km)', numerica: true },
@@ -504,7 +503,6 @@ export default function FleetReports({ empresaId, empresaNombre = '', periodo = 
                         <span className="font-bold text-slate-800">{fila.placa}</span>
                         {fila.sin_datos_rango ? <span className="ml-1.5 text-[10px] text-amber-700">Sin data</span> : null}
                       </td>
-                      <td className="px-3 py-1 text-slate-600">{fila.unidad || '—'}</td>
                       <td className="px-3 py-1 text-slate-600">{codigoArea(fila.unidad, fila.placa) || '—'}</td>
                       <td className="px-3 py-1 whitespace-nowrap font-semibold text-slate-600">
                         {fila.sin_datos_rango ? '—' : etiquetaPeriodoReporte(fila, 'libre')}
@@ -524,7 +522,7 @@ export default function FleetReports({ empresaId, empresaNombre = '', periodo = 
               </tbody>
               <tfoot>
                 <tr className="bg-slate-50 text-slate-700 font-bold">
-                  <td className="px-3 py-2.5" colSpan={4}>
+                  <td className="px-3 py-2.5" colSpan={3}>
                     Totales de {filasConSinTelemetria.length} fila{filasConSinTelemetria.length === 1 ? '' : 's'}
                   </td>
                   <td className="px-3 py-2.5 text-right">{numero(totales.km, 1)}</td>

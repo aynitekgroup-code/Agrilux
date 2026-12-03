@@ -71,7 +71,7 @@ export default function ZonarVelocidades({ empresaId, onVerMapa = null }) {
     try {
       const { exportarTablaExcel } = await import('../../../lib/exportExcelReportes');
       const planas = filas.map((f) => ({
-        Unidad: f.unidad, Identificador: f.placa, Fecha: f.dia,
+        Placa: f.placa, 'Área': f.area || 'Sin dato', Fecha: f.dia,
         'Velocidad máxima (km/h)': f.velocidad_max == null ? 'Sin dato' : numero(f.velocidad_max, 1),
         'Promedio en movimiento (km/h)': f.velocidad_promedio_movimiento == null ? 'Sin dato' : numero(f.velocidad_promedio_movimiento, 1),
         'Eventos de exceso': f.eventos,
@@ -79,7 +79,7 @@ export default function ZonarVelocidades({ empresaId, onVerMapa = null }) {
         'Geocerca del máximo': f.geocerca_max || 'Sin dato',
       }));
       exportarTablaExcel('Agrilux_Velocidades_Zonar', planas, {
-        columnas: [['Unidad', 'Unidad'], ['Identificador', 'Identificador'], ['Fecha', 'Fecha'],
+        columnas: [['Placa', 'Placa'], ['Área', 'Área'], ['Fecha', 'Fecha'],
           ['Velocidad máxima (km/h)', 'Velocidad máxima (km/h)'], ['Promedio en movimiento (km/h)', 'Promedio en movimiento (km/h)'],
           ['Eventos de exceso', 'Eventos de exceso'], ['Tiempo sobre el umbral', 'Tiempo sobre el umbral'], ['Geocerca del máximo', 'Geocerca del máximo']],
         modelo: 'Reporte de velocidades · Zonar',
@@ -141,18 +141,19 @@ export default function ZonarVelocidades({ empresaId, onVerMapa = null }) {
     {estado === 'ok' && filas.length ? <div className="overflow-auto rounded-lg border border-slate-200">
       <table className="w-full min-w-[900px] text-left text-xs">
         <thead className="sticky top-0 bg-emerald-50 text-[11px] uppercase tracking-wide text-emerald-900">
-          <tr>{['Unidad', 'Vel. máxima', 'Promedio en movimiento', 'Eventos de exceso', 'Tiempo sobre el umbral', 'Geocerca del máximo'].map((h) => <th key={h} className="border-b px-3 py-2">{h}</th>)}</tr>
+          <tr>{['Placa', 'Área', 'Vel. máxima', 'Promedio en movimiento', 'Eventos de exceso', 'Tiempo sobre el umbral', 'Geocerca del máximo'].map((h) => <th key={h} className="border-b px-3 py-2">{h}</th>)}</tr>
         </thead>
         <tbody>{filas.map((f) => <React.Fragment key={`${f.placa}-${f.dia}`}>
           <tr className="border-b border-slate-100 hover:bg-emerald-50/50">
-            <td className="px-3 py-2 font-semibold text-slate-900">{f.unidad}</td>
+            <td className="px-3 py-2 font-semibold text-slate-900">{f.placa}</td>
+            <td className="px-3 py-2">{f.area || 'Sin dato'}</td>
             <td className="px-3 py-2 tabular-nums">{f.velocidad_max == null ? 'Sin dato' : `${numero(f.velocidad_max, 1)} km/h`}</td>
             <td className="px-3 py-2 tabular-nums">{f.velocidad_promedio_movimiento == null ? 'Sin dato' : `${numero(f.velocidad_promedio_movimiento, 1)} km/h`}</td>
             <td className="px-3 py-2 tabular-nums">{f.eventos}</td>
             <td className="px-3 py-2 tabular-nums">{formatearDuracion(f.segundos_sobre_umbral)}</td>
             <td className="px-3 py-2">{f.geocerca_max || 'Sin dato'}{f.eventos ? <button type="button" onClick={() => setAbierto(abierto === `${f.placa}-${f.dia}` ? '' : `${f.placa}-${f.dia}`)} className="ml-2 underline">Ver eventos</button> : null}</td>
           </tr>
-          {abierto === `${f.placa}-${f.dia}` ? <tr><td colSpan={6} className="bg-slate-50 px-3 py-2">
+          {abierto === `${f.placa}-${f.dia}` ? <tr><td colSpan={7} className="bg-slate-50 px-3 py-2">
             <table className="w-full text-left text-[11px]">
               <thead><tr>{['Inicio', 'Fin', 'Vel. máxima', 'Duración', 'Ubicación'].map((h) => <th key={h} className="px-2 py-1">{h}</th>)}</tr></thead>
               <tbody>{f.detalle.map((e, i) => <tr key={`${e.inicio}-${i}`} className="border-t">

@@ -139,6 +139,7 @@ export function construirFilasZonar(filasRpc = [], {
   unidades = [], dias = [], geocercas = [], soloExcesos = false,
 } = {}) {
   const etiqueta = new Map((unidades || []).map((u) => [String(u.placa), u.unidad || String(u.placa)]));
+  const area = new Map((unidades || []).map((u) => [String(u.placa), u.area || '']));
   const filas = (filasRpc || []).map((cruda) => {
     const f = normalizarFilaRpc(cruda, geocercas);
     const eventoMax = f.detalle.find((e) => e.velocidad_max === f.velocidad_max) || null;
@@ -146,6 +147,7 @@ export function construirFilasZonar(filasRpc = [], {
       equipo_id: f.placa,
       placa: f.placa,
       unidad: etiqueta.get(f.placa) || f.placa,
+      area: area.get(f.placa) || '',
       dia: f.dia,
       velocidad_max: f.velocidad_max,
       velocidad_promedio_movimiento: f.velocidad_promedio_movimiento,
@@ -174,6 +176,7 @@ export function construirFilasZonar(filasRpc = [], {
         equipo_id: placa,
         placa,
         unidad: etiqueta.get(placa) || placa,
+        area: area.get(placa) || '',
         dia,
         velocidad_max: null,
         velocidad_promedio_movimiento: null,

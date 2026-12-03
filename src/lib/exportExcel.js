@@ -146,7 +146,6 @@ export async function exportarActividadExcel(filas, { modo = 'dia', rangoTexto =
     return {
       'Período': etiquetaPeriodoReporte(f, modo),
       'Placa': f.placa,
-      'Unidad': f.unidad || '',
       'Área': codigoArea(f.unidad, f.placa) || '',
       'Recorrido (km)': String(f.km_recorridos ?? '').trim() === '' ? '' : Number(f.km_recorridos),
       // "Encendido" se quitó (7:47 a. m.): duplicaba "Horas prendido"
@@ -170,7 +169,6 @@ export async function exportarActividadExcel(filas, { modo = 'dia', rangoTexto =
   datos.push({
     'Período': 'TOTALES',
     'Placa': '',
-    'Unidad': '',
     'Área': `${filas.length} fila(s)`,
     'Recorrido (km)': Number(suma('km_recorridos').toFixed(2)),
     'Horas prendido (h)': hayMedidos ? horas(suma('viaje_segundos') + suma('ralenti_segundos')) : '',
@@ -184,7 +182,7 @@ export async function exportarActividadExcel(filas, { modo = 'dia', rangoTexto =
 
   const ws = XLSX.utils.json_to_sheet(datos);
   ws['!cols'] = [
-    { wch: 14 }, { wch: 12 }, { wch: 30 }, { wch: 30 }, { wch: 14 }, { wch: 17 },
+    { wch: 14 }, { wch: 12 }, { wch: 30 }, { wch: 14 }, { wch: 17 },
     { wch: 16 }, { wch: 12 }, { wch: 11 }, { wch: 15 }, { wch: 9 }, { wch: 12 }, { wch: 42 },
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'Actividades');
@@ -344,7 +342,6 @@ export function exportarEventosResumidosExcel(filas, { totalSegundos = null, ran
   const calculadas = yaCalculadas ? filas : calcularEventosResumidos(filas, totalSegundos);
   const datos = calculadas.map((f) => ({
     'Placa': f.placa,
-    'Unidad': f.unidad || '',
     'Área': codigoArea(f.unidad, f.placa) || '',
     'Total Stop': f.total == null ? '' : formatearHMS(f.stop),
     'Stop %': f.pct_stop,
@@ -360,7 +357,6 @@ export function exportarEventosResumidosExcel(filas, { totalSegundos = null, ran
   const totales = totalesEventosResumidos(calculadas);
   datos.push({
     'Placa': 'TOTALES',
-    'Unidad': '',
     'Área': `${calculadas.length} unidad(es)`,
     'Total Stop': totales.total > 0 ? formatearHMS(totales.stop) : '',
     'Stop %': totales.pct_stop,
@@ -373,7 +369,7 @@ export function exportarEventosResumidosExcel(filas, { totalSegundos = null, ran
 
   const ws = XLSX.utils.json_to_sheet(datos);
   ws['!cols'] = [
-    { wch: 12 }, { wch: 30 }, { wch: 30 }, { wch: 13 }, { wch: 9 },
+    { wch: 12 }, { wch: 30 }, { wch: 13 }, { wch: 9 },
     { wch: 13 }, { wch: 9 }, { wch: 13 }, { wch: 10 }, { wch: 13 }, { wch: 42 },
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'Eventos resumidos');
@@ -412,7 +408,7 @@ export function exportarEstadoUnidadesExcel(filas, { rangoTexto = '', periodo = 
   const datos = (filas || []).map((f) => {
     const estado = clasificarEstado(f, periodo?.hasta);
     return {
-      'Unidad': f.placa,
+      'Placa': f.placa,
       'Área': codigoArea(f.unidad || f.descripcion, f.placa) || '',
       'Geocerca': f.geocerca || (f.geocerca_ultima ? `Últ.: ${f.geocerca_ultima}` : 'Fuera de geocercas'),
       'Última posición': f.ultima_fecha ? formatearFechaLarga(f.ultima_fecha) : '—',

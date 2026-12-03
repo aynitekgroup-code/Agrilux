@@ -20,7 +20,7 @@ import { normalizarPlaca } from '../../../lib/agrotrackGrupos';
  * por placa" que importamos no trae odómetro (ver agrotrackPosiciones.js).
  */
 const COLUMNAS = [
-  { label: 'Unidad', clase: 'text-left', nuevo: true },
+  { label: 'Placa', clase: 'text-left', nuevo: true },
   { label: 'Área', clase: 'text-left', nuevo: true },
   { label: 'Geocerca', clase: 'text-left' },
   { label: 'Última posición', clase: 'text-left' },

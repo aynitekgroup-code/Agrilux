@@ -518,8 +518,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
             <table className="text-[11px] text-slate-700 border-collapse">
               <thead>
                 <tr className="bg-green-700 text-white">
-                  <th className="sticky left-0 z-10 bg-green-700 px-2 py-2 text-left font-bold min-w-[110px]">Área / grupo</th>
-                  <th className="sticky left-[110px] z-10 bg-green-700 px-2 py-2 text-left font-bold min-w-[80px]">Placa</th>
+                  <th className="sticky left-0 z-10 bg-green-700 px-2 py-2 text-left font-bold min-w-[80px]">Placa</th>
                   {matriz.geocercas.map((g) => (
                     <th key={g} className="px-2 py-2 text-right font-bold align-bottom min-w-[70px] max-w-[90px] leading-tight">{g}</th>
                   ))}
@@ -529,8 +528,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
               <tbody>
                 {filasMatriz.map((f) => (
                   <tr key={f.placa} className="border-b border-slate-50 hover:bg-green-50/60">
-                    <td className="sticky left-0 bg-white px-2 py-1.5 text-slate-500 truncate max-w-[110px]">{f.grupo || f.area || '—'}</td>
-                    <td className="sticky left-[110px] bg-white px-2 py-1.5 font-bold text-slate-800 whitespace-nowrap">{f.placa}</td>
+                    <td className="sticky left-0 bg-white px-2 py-1.5 font-bold text-slate-800 whitespace-nowrap">{f.placa}</td>
                     {matriz.geocercas.map((g) => (
                       <td key={g} className={`px-2 py-1.5 text-right tabular-nums ${f.valores[g] ? 'text-slate-800' : 'text-slate-300'}`}>
                         {h2(f.valores[g] || 0)}
@@ -542,8 +540,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
               </tbody>
               <tfoot>
                 <tr className="bg-green-100 font-bold">
-                  <td className="sticky left-0 bg-green-100 px-2 py-2" colSpan={1}>Total general</td>
-                  <td className="sticky left-[110px] bg-green-100 px-2 py-2">{matriz.filas.length}</td>
+                  <td className="sticky left-0 bg-green-100 px-2 py-2">Total general ({matriz.filas.length})</td>
                   {matriz.geocercas.map((g) => (
                     <td key={g} className="px-2 py-2 text-right tabular-nums">{h2(matriz.totales[g])}</td>
                   ))}

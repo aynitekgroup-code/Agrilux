@@ -290,7 +290,6 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
                 <thead className="sticky top-0 z-10 bg-white shadow-sm">
                   <tr className="border-b border-slate-100 text-[10px] uppercase tracking-wide text-slate-400">
                     <th className="px-3 py-2.5 font-bold text-left">Placa</th>
-                    <th className="px-3 py-2.5 font-bold text-left">Unidad</th>
                     <th className="px-3 py-2.5 font-bold text-left">Área</th>
                     {COLUMNAS.map((col) => (
                       <th key={col.id} className="px-3 py-2.5 font-bold text-right">
@@ -312,7 +311,6 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
                         <span className="font-bold text-slate-800">{fila.placa}</span>
                         {fila.sin_datos_rango ? <span className="ml-2 text-[10px] text-amber-700">Sin datos</span> : null}
                       </td>
-                      <td className="px-3 py-1 text-slate-600">{fila.unidad || '—'}</td>
                       <td className="px-3 py-1 text-slate-600">{codigoArea(fila.unidad, fila.placa) || '—'}</td>
                       <CeldaTiempo segundos={fila.stop} pct={fila.pct_stop} clase="text-slate-700" />
                       <CeldaTiempo segundos={fila.idle} pct={fila.pct_idle} clase="text-amber-600" />
@@ -323,7 +321,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
                 </tbody>
                 <tfoot>
                   <tr className="bg-slate-50 text-slate-700 font-bold">
-                    <td className="px-3 py-2.5" colSpan={3}>
+                    <td className="px-3 py-2.5" colSpan={2}>
                       Totales de {filasCalculadas.length} unidad{filasCalculadas.length === 1 ? '' : 'es'}
                     </td>
                     <td className="px-3 py-2.5 text-right">

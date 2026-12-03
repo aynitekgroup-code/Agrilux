@@ -14,6 +14,7 @@
 import { listarGeocercas } from './agrotrackGeocercas';
 import { cargarVehiculosMaestro } from './agrotrackVehiculos';
 import { supabase } from './supabase';
+import { codigoArea } from './agrotrackVisitasDia';
 import { construirFilasZonar, diasDelRango, UMBRAL_VELOCIDAD_DEFECTO, LIMITE_DIAS_VELOCIDADES } from './zonarVelocidadesCore';
 
 export { UMBRAL_VELOCIDAD_DEFECTO, LIMITE_DIAS_VELOCIDADES };
@@ -99,7 +100,7 @@ export async function leerVelocidadesZonar(empresaId, {
     if (!p || (placa && p !== placa) || vistas.has(p)) return;
     vistas.add(p);
     const etiqueta = String(etiquetaCruda || '').trim();
-    unidades.push({ placa: p, unidad: etiqueta ? `${p} (${etiqueta})` : p });
+    unidades.push({ placa: p, unidad: etiqueta ? `${p} (${etiqueta})` : p, area: codigoArea(etiqueta, p) });
   };
   for (const u of maestro?.unidades || []) {
     agregar(u.placa, u.area || u.descripcion);
