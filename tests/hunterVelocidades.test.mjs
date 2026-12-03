@@ -42,3 +42,11 @@ test('velocidad ausente no se convierte en cero medido', () => {
   assert.equal(r.velocidad_max, null);
   assert.equal(r.velocidad_promedio_movimiento, null);
 });
+
+test('una velocidad ausente interrumpe el tramo de exceso sin inventar continuidad', () => {
+  const eventos = eventosExceso([
+    punto('00:00:00', 40), punto('00:01:00', null), punto('00:02:00', 45),
+  ], 30);
+  assert.equal(eventos.length, 2);
+  assert.equal(eventos.reduce((s, e) => s + e.segundos, 0), 0);
+});

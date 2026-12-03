@@ -11,11 +11,16 @@ const ms = (iso) => Date.parse(iso || '');
 /** Agrupa puntos consecutivos sobre el umbral en eventos de exceso. */
 export function eventosExceso(puntos, umbral = UMBRAL_VELOCIDAD_DEFECTO) {
   const ordenados = [...(puntos || [])]
-    .filter((p) => p.velocidad != null && p.velocidad !== '' && Number.isFinite(Number(p.velocidad)) && Number.isFinite(ms(p.fecha)))
+    .filter((p) => Number.isFinite(ms(p.fecha)))
     .sort((a, b) => ms(a.fecha) - ms(b.fecha));
   const eventos = [];
   let actual = null;
   for (const p of ordenados) {
+    if (p.velocidad == null || p.velocidad === '' || !Number.isFinite(Number(p.velocidad)) || Number(p.velocidad) < 0) {
+      if (actual) eventos.push(actual);
+      actual = null;
+      continue;
+    }
     const v = Number(p.velocidad);
     if (v > umbral) {
       if (!actual) actual = { inicio: p.fecha, fin: p.fecha, velocidad_max: v, latitud: p.latitud, longitud: p.longitud, direccion: p.direccion || '', puntos: 0 };
