@@ -286,7 +286,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
         mensajeVacio={`No hay posiciones en ${rangoTexto || 'el rango elegido'}${placa ? ` para la unidad ${placa}` : ''}. Prueba con otro día/mes o con “Todas las unidades”.`}
         childrenCuandoVacio={filasCalculadas.length > 0}
       >
-        {estado === 'ok' || filasCalculadas.length ? (
+        {solicitado && (estado === 'ok' || estado === 'vacio') && filasCalculadas.length ? (
           <>
             <div className="max-h-[65vh] overflow-auto">
               <table className="w-full text-xs text-slate-700">
