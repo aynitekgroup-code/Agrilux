@@ -18,6 +18,16 @@
 export { UMBRAL_VELOCIDAD_DEFECTO, LIMITE_DIAS_VELOCIDADES } from './hunterVelocidadesCore.js';
 import { LIMITE_DIAS_VELOCIDADES } from './hunterVelocidadesCore.js';
 
+/** No oculta discrepancias entre el padrón y la etiqueta recibida de Zonar. */
+export function resolverAreaVelocidad(maestro, zonar) {
+  const m = String(maestro || '').trim();
+  const z = String(zonar || '').trim();
+  if (m && z && m.localeCompare(z, 'es', { sensitivity: 'base' }) !== 0) {
+    return `${m} (padrón) / ${z} (Zonar)`;
+  }
+  return m || z;
+}
+
 /** '2026-11-30' + 1 día (mediodía UTC: evita problemas de husos). */
 function masUnDia(yyyy_mm_dd) {
   const d = new Date(`${yyyy_mm_dd}T12:00:00Z`);

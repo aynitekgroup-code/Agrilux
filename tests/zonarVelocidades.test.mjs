@@ -1,9 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  diasDelRango, geocercaDe, contieneGeometria, construirFilasZonar,
+  diasDelRango, geocercaDe, contieneGeometria, construirFilasZonar, resolverAreaVelocidad,
   UMBRAL_VELOCIDAD_DEFECTO, LIMITE_DIAS_VELOCIDADES,
 } from '../src/lib/zonarVelocidadesCore.js';
+
+test('área distingue faltantes, coincidencias y diferencias entre fuentes', () => {
+  assert.equal(resolverAreaVelocidad('', 'APS31'), 'APS31');
+  assert.equal(resolverAreaVelocidad('APS31', ''), 'APS31');
+  assert.equal(resolverAreaVelocidad('APS31', 'aps31'), 'APS31');
+  assert.equal(resolverAreaVelocidad('33.PREP', 'APS33'), '33.PREP (padrón) / APS33 (Zonar)');
+  assert.equal(resolverAreaVelocidad('', ''), '');
+});
 
 // ---------------------------------------------------------------------------
 // diasDelRango: una llamada por día, ventanas disjuntas, tope de 7 días.

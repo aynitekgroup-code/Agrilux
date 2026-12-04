@@ -16,7 +16,7 @@ import { cargarVehiculosMaestro } from './agrotrackVehiculos';
 import { supabase } from './supabase';
 import { codigoArea } from './agrotrackVisitasDia';
 import { obtenerActividadFlota } from './agrotrackFlota';
-import { construirFilasZonar, diasDelRango, UMBRAL_VELOCIDAD_DEFECTO, LIMITE_DIAS_VELOCIDADES } from './zonarVelocidadesCore';
+import { construirFilasZonar, diasDelRango, resolverAreaVelocidad, UMBRAL_VELOCIDAD_DEFECTO, LIMITE_DIAS_VELOCIDADES } from './zonarVelocidadesCore';
 
 export { UMBRAL_VELOCIDAD_DEFECTO, LIMITE_DIAS_VELOCIDADES };
 
@@ -151,7 +151,7 @@ export async function leerVelocidadesZonar(empresaId, {
   }
   const areasPorPlaca = new Map(actividad.map((f) => [String(f.placa || '').trim(), codigoArea(f.unidad, f.placa)]));
   for (const u of unidades) {
-    if (!u.area && areasPorPlaca.get(u.placa)) u.area = areasPorPlaca.get(u.placa);
+    u.area = resolverAreaVelocidad(u.area, areasPorPlaca.get(u.placa));
   }
   // Unidades que reportaron pero no estaban en el maestro.
   for (const f of filasRpc) agregar(f.placa, areasPorPlaca.get(String(f.placa || '').trim()) || '');
