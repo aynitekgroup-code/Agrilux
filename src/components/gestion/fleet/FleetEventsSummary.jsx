@@ -41,10 +41,12 @@ function CeldaTiempo({ segundos, pct, clase }) {
 }
 
 export default function FleetEventsSummary({ empresaId, periodo = null, fuente = 'real', vehicles = [] }) {
+  // El reporte oficial existe independientemente del periodo de GPS local.
+  const periodoSelector = useMemo(() => periodo?.hasta ? periodo : { hasta: new Date().toISOString() }, [periodo]);
   const {
     rango, setRango, dia, setDia, mes, setMes, desdeHora, setDesdeHora, hastaHora, setHastaHora,
     consulta: consultaRango, pendienteDeFecha: pendienteRango,
-  } = useRango(periodo, 'dia', true);
+  } = useRango(periodoSelector, 'dia', true);
   const {
     mostrar,
     setMostrar,
@@ -367,7 +369,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
       <p className="px-4 py-2.5 text-[10px] text-slate-400 border-t border-slate-50 leading-relaxed">
         {fuente === 'real' ? (
           <span className="inline-flex items-center gap-1">
-            <Database size={10} /> Cifras de SQL sobre public.agrotrack_posiciones (agrotrack_actividad_flota); Stop/Idle/Drive derivados de esas filas agregadas.
+             <Database size={10} /> Copia de días cerrados del reporte 4 de Zonar, importada por el agente local con su fecha de sincronización.
           </span>
         ) : (
           'Aún no hay datos reales para esta empresa.'
