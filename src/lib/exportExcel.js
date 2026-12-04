@@ -377,13 +377,13 @@ export function exportarEventosResumidosExcel(filas, { totalSegundos = null, ran
   XLSX.utils.book_append_sheet(wb, ws, 'Eventos resumidos');
 
   const criterio = [
-    { Concepto: 'Reporte', Detalle: 'Eventos resumidos Stop/Idle/Drive (Agrilux · réplica de Zonar, reporte 15)' },
+    { Concepto: 'Reporte', Detalle: 'Eventos resumidos de Agrilux (comparar con Zonar, no réplica exacta)' },
     { Concepto: 'Rango', Detalle: rangoTexto || 'Todo el periodo cargado' },
     { Concepto: 'Unidad', Detalle: placa || 'Todas las unidades' },
-    { Concepto: 'Fuente', Detalle: 'public.agrotrack_posiciones (agrotrack_actividad_flota); Idle y Drive provienen de filas agregadas; Stop no está disponible' },
+    { Concepto: 'Fuente', Detalle: 'public.agrotrack_posiciones: Idle y Drive agregados; Stop observado desde eventos consecutivos de detención' },
     { Concepto: 'Drive', Detalle: 'Motor encendido y velocidad > 5 km/h' },
     { Concepto: 'Idle', Detalle: 'Motor encendido y velocidad <= 5 km/h' },
-    { Concepto: 'Stop', Detalle: 'Sin dato: el tiempo no observado no se atribuye a una parada.' },
+    { Concepto: 'Stop', Detalle: 'Solo entre dos marcas consecutivas Estacionado/Apagado hasta 10 minutos; no incluye huecos sin señal ni equivale al Stop oficial de Zonar.' },
     { Concepto: 'Total', Detalle: `Duración del rango${totalSegundos ? ` (${formatearHMS(totalSegundos)})` : ''}, limitada al periodo realmente cargado` },
     { Concepto: 'Porcentajes', Detalle: 'Idle y Drive sobre el rango consultado; el resto no implica Stop ni suma necesariamente 100%' },
     { Concepto: 'Recorrido', Detalle: 'Haversine entre puntos consecutivos, tramos <= 10 min, saltos >= 5 km descartados' },

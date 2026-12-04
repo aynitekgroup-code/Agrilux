@@ -31,6 +31,7 @@ import {
 import { fechaDesdeJsonZonar, armarFilaZonar } from './lib/parse.js';
 import { auditarHistorial } from './src/auditoria.js';
 import { supervisarZonar } from './src/supervision.js';
+import { reconciliarHistorial } from './src/reconciliar.js';
 
 function parsear(argv) {
   return parseArgs({
@@ -47,6 +48,8 @@ function parsear(argv) {
       'una-vez': { type: 'boolean' },
       intervalo: { type: 'string' },
       historial: { type: 'string' },
+      aplicar: { type: 'boolean' },
+      'dias-recientes': { type: 'string' },
     },
   });
 }
@@ -168,23 +171,60 @@ async function main() {
     return;
   }
 
-  if (comando === 'auditar') {
+  if (comando === 'auditar' || comando === 'reconciliar') {
     const placa = String(values.unidades || '').trim().toUpperCase();
-    const dia = values.desde;
-    if (!placa || placa.includes(',') || !dia || (values.hasta && values.hasta !== dia)) {
+    const diasRecientes = values['dias-recientes'] == null ? null : Number(values['dias-recientes']);
+    if (comando === 'auditar' && (!placa || placa.includes(',') || !values.desde || (values.hasta && values.hasta !== values.desde))) {
       throw new Error('Usa auditar --unidades=PLACA --desde=AAAA-MM-DD para una unidad y un día.');
     }
+    if (comando === 'reconciliar' && (diasRecientes !== null && (!Number.isInteger(diasRecientes) || diasRecientes < 1 || diasRecientes > 3))) {
+      throw new Error('--dias-recientes debe estar entre 1 y 3.');
+    }
+    if (comando === 'reconciliar' && !diasRecientes && (!placa || placa.includes(',') || !values.desde || values.hasta && values.hasta !== values.desde)) {
+      throw new Error('Indica una placa y día o --dias-recientes=2.');
+    }
+    if (comando === 'reconciliar' && diasRecientes && (values.desde || values.hasta || placa)) throw new Error('No combines --dias-recientes con otros filtros.');
     const { listarUnidades, historialUnidad } = await import('./src/zonar.js');
     const sesion = await loginZonar(cfg.zonar);
     const unidades = await listarUnidades(cfg.zonar, sesion.token);
-    const coincidencias = unidades.filter((u) => String(u.nombre || '').split('/')[0].trim().toUpperCase() === placa);
-    if (coincidencias.length !== 1) throw new Error('La placa no identifica exactamente una unidad de Zonar.');
     const agrilux = await conectarAgrilux(cfg.agrilux);
-    const resultado = await auditarHistorial({
-      ...agrilux, unitId: coincidencias[0].unitId, placa, dia, zonar: cfg.zonar,
-      token: sesion.token, historialUnidad, fechaModo: cfg.corrida.fecha_modo,
-    });
-    log.info(`Auditoría de historial: ${JSON.stringify(resultado)}`);
+    const seleccion = diasRecientes ? unidades.map((u) => ({
+      unidad: u, placa: String(u.nombre || '').split('/')[0].trim().toUpperCase(),
+    })) : unidades.filter((u) => String(u.nombre || '').split('/')[0].trim().toUpperCase() === placa)
+      .map((u) => ({ unidad: u, placa }));
+    if (!seleccion.length || !diasRecientes && seleccion.length !== 1) throw new Error('La placa no identifica exactamente una unidad de Zonar.');
+    const hoy = hoyPeru();
+    const placasVistas = new Set();
+    for (const item of seleccion) {
+      if (!item.placa || !item.unidad.unitId || placasVistas.has(item.placa)) {
+        throw new Error('Zonar devolvió placas o identificadores vacíos/duplicados; se detuvo toda la reconciliación.');
+      }
+      placasVistas.add(item.placa);
+    }
+    // Revisión de días cerrados: incluye AYER y hasta dos días previos.
+    const dias = diasRecientes ? Array.from({ length: diasRecientes }, (_, i) => restarDias(hoy, i + 1)) : [values.desde];
+    if (comando === 'reconciliar' && dias.some((dia) => dia >= hoy)) {
+      throw new Error('Solo se reconcilian días cerrados en hora de Perú.');
+    }
+    let fallos = 0;
+    for (const dia of dias) {
+      for (const item of seleccion) {
+        try {
+          const params = {
+            ...agrilux, unitId: item.unidad.unitId, placa: item.placa, dia, zonar: cfg.zonar,
+            token: sesion.token, historialUnidad, fechaModo: cfg.corrida.fecha_modo,
+          };
+          const resultado = comando === 'auditar' ? await auditarHistorial(params)
+            : await reconciliarHistorial(params, { aplicar: Boolean(values.aplicar) });
+          log.info(`${comando}: ${JSON.stringify(resultado)}`);
+        } catch (e) {
+          fallos += 1;
+          log.aviso(`${comando} ${item.placa} ${dia}: ${e.message}`);
+        }
+        if (seleccion.length > 1) await new Promise((resolve) => setTimeout(resolve, Math.max(200, cfg.corrida.delay_ms)));
+      }
+    }
+    if (fallos) throw new Error(`${fallos} unidad/día fallaron; revisar log antes de considerar la reconciliación completa.`);
     return;
   }
 

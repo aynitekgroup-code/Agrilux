@@ -53,6 +53,22 @@ La supervisión lee los latidos existentes, que no prueban frescura del GPS.
 No se ha identificado ni integrado el reporte oficial Stop/Idle/Drive de Zonar;
 estos comandos no lo sustituyen. No instalan trabajos programados.
 
+### Reconciliación histórica
+
+`node agente.mjs reconciliar --unidades=1414-1K --desde=2026-12-03` muestra
+solo el plan. Añadir `--aplicar` inserta únicamente instantes sin otra marca
+en Agrilux; las coincidencias y los instantes conflictivos quedan intactos.
+La segunda corrida debe insertar cero. Para dos días **cerrados** de toda la
+flota: `node agente.mjs reconciliar --dias-recientes=2 --aplicar`.
+Las visitas diarias quedan pendientes tras insertar posiciones y el cálculo
+existente las vuelve a procesar en su ciclo de hasta diez minutos; una tarea
+de reconciliación no confirma por sí sola la coincidencia de visitas con Zonar.
+
+`instalar-reconciliacion-6h.ps1` instala una tarea de Windows cada seis horas
+en la PC configurada. No se inicia automáticamente con un push a GitHub: hay
+que ejecutarlo en la PC que almacena credenciales, verificar el primer log y
+mantenerla encendida. No instalar una segunda tarea si ya existe otra.
+
 Además de la descarga diaria, el agente puede quedarse **conectado**:
 
 | Cada | Qué hace |

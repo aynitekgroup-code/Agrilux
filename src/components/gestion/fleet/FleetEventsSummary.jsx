@@ -5,12 +5,14 @@ import {
   segundosDelRango,
   segundosDelDia,
   calcularEventosResumidos,
+  combinarStopObservado,
   totalesEventosResumidos,
   formatearHMS,
 } from '../../../lib/agrotrackEventosResumidos';
 import { useRango, ControlesRango, CuerpoEstado, useLimiteFilas, BotonVerMas, BotonActualizarAhora, useFiltroUnidadGrupo, ControlesFiltroUnidadGrupo, filtrarFilasPorPlaca, RelojEnVivo, useSolicitudReporte, BotonCalcular, AvisoCalcularReporte } from './reportesComunes';
 import { completarUnidadesReporte } from '../../../lib/agrotrackReporteFilas.js';
 import { codigoArea } from '../../../lib/agrotrackVisitasDia';
+import { leerStopObservado } from '../../../lib/stopObservado';
 
 /**
  * Reporte 15 de Zonar "Eventos resumidos" (FASE 3.6, pedido por el Ing.
@@ -62,6 +64,8 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
   const [estado, setEstado] = useState('inactivo');
   const [intento, setIntento] = useState(0);
   const [filas, setFilas] = useState([]);
+  const [stopObservado, setStopObservado] = useState([]);
+  const [avisoStop, setAvisoStop] = useState('');
   const [error, setError] = useState(null);
   const [rangoTexto, setRangoTexto] = useState('');
   const [descargaError, setDescargaError] = useState(null);
@@ -103,15 +107,25 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
     let cancelado = false;
     setEstado('cargando');
     setError(null);
+    setStopObservado([]);
+    setAvisoStop('');
     obtenerActividadFlota(empresaId, {
       desde: consulta.desde,
       hasta: consulta.hasta,
       placa: placa || null,
       agrupar: 'dia',
     })
-      .then((resultado) => {
+      .then(async (resultado) => {
         if (cancelado) return;
         if (resultado.length >= 1000) throw new Error('El reporte alcanzó el límite de filas. Reduce el rango para evitar resultados incompletos.');
+        try {
+          const observaciones = await leerStopObservado(empresaId, consulta.desde, consulta.hasta, placa || null);
+          if (cancelado) return;
+          setStopObservado(observaciones);
+        } catch {
+          if (cancelado) return;
+          setAvisoStop('Stop observado no disponible. Revisar la función SQL o reducir el rango; Idle y Drive siguen visibles.');
+        }
         setFilas(resultado);
         setEstado(resultado.length ? 'ok' : 'vacio');
         setRangoTexto(consulta.texto);
@@ -140,13 +154,13 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
     [consulta, periodo, modoReporte],
   );
 
-  const filasCalculadas = useMemo(() => completarUnidadesReporte(
+  const filasCalculadas = useMemo(() => combinarStopObservado(completarUnidadesReporte(
     filasFiltradas, filtrarFilasPorPlaca(unidades, placasFiltro),
   ).map((fila) => {
     const duracion = segundosDelDia(fila.periodo, consulta, modoReporte === 'tiempo-real' ? null : periodo);
     const sinDatos = fila.sin_datos_rango || Number(fila.posiciones) === 0;
     return calcularEventosResumidos([{ ...fila, sin_datos_rango: sinDatos }], duracion)[0];
-  }), [filasFiltradas, unidades, placasFiltro, consulta, modoReporte, periodo]);
+  }), stopObservado), [filasFiltradas, unidades, placasFiltro, consulta, modoReporte, periodo, stopObservado]);
 
   // Tabla limitada a 15 filas; totales, filtros y Excel usan todo.
   const { filasVistas, expandido, alternar, total } = useLimiteFilas(filasCalculadas);
@@ -182,8 +196,8 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
             <h2 className="text-base font-bold text-slate-900">Eventos resumidos (Stop / Idle / Drive)</h2>
             <p className="text-xs text-slate-500">
               {modoReporte === 'tiempo-real'
-                ? 'Reporte 15 de Zonar: porcentaje de tiempo de cada unidad detenida, en ralentí y en viaje del día en curso.'
-                : 'Reporte 15 de Zonar: porcentaje de tiempo de cada unidad detenida, en ralentí y en viaje dentro del rango.'}
+                ? 'Vista Agrilux comparable con el reporte 15 de Zonar; los criterios y la cobertura pueden diferir en el día en curso.'
+                : 'Vista Agrilux comparable con el reporte 15 de Zonar; no es el resumen oficial del proveedor.'}
             </p>
             {generadoEn ? (
               <p className="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -226,6 +240,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
           </div>
         </div>
         {descargaError ? <p className="text-[10px] text-red-600">{descargaError}</p> : null}
+        {avisoStop ? <p role="status" className="text-xs text-amber-700">{avisoStop}</p> : null}
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-lg bg-slate-50 p-0.5" role="group" aria-label="Modo del reporte">
@@ -235,9 +250,9 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-semibold transition-colors ${
                 modoReporte === 'tiempo-real' ? 'bg-forest text-white' : 'text-slate-500 hover:text-forest'
               }`}
-              title="Tiempo de Stop / Idle / Drive del día en curso, con los datos que envía Zonar"
+               title="Estimación Agrilux con las posiciones Zonar sincronizadas; consultar bajo demanda"
             >
-              <Radio size={13} className={modoReporte === 'tiempo-real' ? 'animate-pulse' : ''} /> Tiempo real (Zonar)
+               <Radio size={13} className={modoReporte === 'tiempo-real' ? 'animate-pulse' : ''} /> Hoy (Zonar sincronizado)
             </button>
             <button
               type="button"
@@ -356,7 +371,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
             <BotonVerMas expandido={expandido} onAlternar={alternar} total={total} />
 
             <p className="px-4 py-2 text-[10px] text-slate-400 border-t border-slate-50">
-              Total del rango: {formatearHMS(totalSegundos)} · Stop no disponible: no se atribuye la falta de señal a una parada.
+              Total del rango: {formatearHMS(totalSegundos)} · Stop observado solo entre marcas consecutivas de detención (máx. 10 min); los huecos sin GPS no son Stop. No equivale al Stop oficial de Zonar.
             </p>
           </>
         ) : null}
@@ -371,7 +386,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
           'Aún no hay datos reales para esta empresa.'
         )}
         <span className="block mt-0.5">
-          Drive: encendido y &gt; 5 km/h · Idle: encendido y ≤ 5 km/h · Stop: sin dato hasta contar con tiempo apagado observado · hora de Perú.
+          Drive: encendido y &gt; 5 km/h · Idle: encendido y ≤ 5 km/h · Stop observado: solo intervalos con dos eventos de detención consecutivos y hasta 10 min; sin evidencia queda sin dato · hora de Perú.
         </span>
       </p>
     </div>

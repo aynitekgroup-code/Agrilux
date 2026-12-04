@@ -1370,7 +1370,7 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
   );
 }
 
-/** ¿La visita sigue abierta (la unidad aún está dentro de la geocerca)? */
+/** Sin salida observada al corte del día; no prueba permanencia posterior. */
 function visitaAbierta(f) {
   if (f.abierta === true || f.abierta === 'true') return true;
   // Compatibilidad: si la RPC vieja no trae la columna `abierta`, se deduce
@@ -1382,7 +1382,7 @@ function visitaAbierta(f) {
 /**
  * Tarjeta 3 (FASE 4): "Visitas (detalle)" — una fila por visita dentro de
  * cada geocerca, al estilo del reporte de visitas de Zonar: entrada, salida
- * (o "En curso"), duración y el desglose apagado / ralentí / viajando /
+ * (o "Sin salida confirmada"), duración y el desglose apagado / ralentí / viajando /
  * sin reporte, con totales al pie. Incluye el respaldo del rango en la base
  * y la "tabla del día" (resumen por geocerca + detalle) para Excel.
  */
@@ -1629,14 +1629,14 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
       const contexto = armarContextoReporte({
         reporte: 'Visitas a geocercas (detalle por visita: entrada, salida, duración y desglose apagado/ralentí/viajando/sin reporte)',
         rango: `${rangoTexto || 'todo el periodo cargado'}${geocerca ? ` · geocerca: ${geocerca}` : ''}${opcionFiltro ? ` · ${mostrar === 'grupos' ? 'grupo' : 'máquina'}: ${opcionFiltro}` : ''}${
-          enCurso ? ` · ${enCurso} visita(s) en curso` : ''
+           enCurso ? ` · ${enCurso} visita(s) sin salida confirmada al corte` : ''
         }`,
         columnas: ['Placa', 'Geocerca', 'Entrada', 'Salida', 'Duración', 'Apagado', 'Ralentí', 'Viajando', 'Sin reporte'],
         filas: filas.map((f) => ({
           Placa: f.placa,
           Geocerca: f.geocerca,
           Entrada: f.entrada ? formatearFechaHora(f.entrada) : '—',
-          Salida: f.salida ? formatearFechaHora(f.salida) : 'en curso',
+           Salida: visitaAbierta(f) ? 'Sin salida confirmada' : f.salida ? formatearFechaHora(f.salida) : '—',
           Duración: f.duracion_segundos != null ? formatearDuracion(f.duracion_segundos) : '—',
           Apagado: f.apagado_segundos != null ? formatearDuracion(f.apagado_segundos) : '—',
           Ralentí: f.ralenti_segundos != null ? formatearDuracion(f.ralenti_segundos) : '—',
@@ -1856,8 +1856,8 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
                       <td className="px-3 py-2 whitespace-nowrap">
                         {visitaAbierta(f) ? (
                           <span className="inline-flex items-center gap-1.5 font-semibold text-amber-700">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" aria-hidden="true" />
-                            En curso
+                             <span className="w-1.5 h-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                             Sin salida confirmada{f.salida ? ` (corte ${formatearFechaHora(f.salida)})` : ''}
                           </span>
                         ) : f.salida ? (
                           <span className="text-slate-600">{formatearFechaHora(f.salida)}</span>
@@ -1888,7 +1888,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
                     <td className="px-3 py-2.5" colSpan={4}>
                       Totales de {filasFiltradas.length} visita{filasFiltradas.length === 1 ? '' : 's'}
                       {geocerca ? ` · geocerca ${geocerca}` : ''}{opcionFiltro ? ` · ${opcionFiltro}` : ''}
-                      {abiertas ? ` · ${abiertas} en curso` : ''}
+                       {abiertas ? ` · ${abiertas} sin salida confirmada` : ''}
                     </td>
                     <td className="px-3 py-2.5 text-right">{formatearDuracion(totales.duracion)}</td>
                     <td className="px-3 py-2.5 text-right text-slate-500">
@@ -1930,7 +1930,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
         )}
         <span className="block mt-0.5">
           <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-red-600 align-middle" aria-hidden="true" />
-          Visita de paso: la unidad solo cruzó el lote (velocidad promedio ≥ 20 km/h y ≥ 70 % del tiempo en movimiento); no se cuenta como trabajo y por eso no aparece en los resúmenes · «Sin reporte» = tiempo de la visita sin posiciones reportadas (no es actividad medida) · las visitas aún abiertas se marcan “En curso” ·
+           Visita de paso: la unidad solo cruzó el lote (velocidad promedio ≥ 20 km/h y ≥ 70 % del tiempo en movimiento); no se cuenta como trabajo y por eso no aparece en los resúmenes · «Sin reporte» = tiempo de la visita sin posiciones reportadas (no es actividad medida) · “Sin salida confirmada” indica que no se observó cruce de salida antes del corte, no que la unidad siguió dentro ·
           con un rango “Desde / hasta” con hora se muestran las visitas que tocan ese tramo (la duración es la de la visita completa) ·
           “Guardar respaldo del rango” usa agrotrack_guardar_respaldo_visitas · hora de Perú.
         </span>

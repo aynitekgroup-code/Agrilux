@@ -5,7 +5,8 @@
  * Los segundos de Drive e Idle salen de la RPC agrotrack_actividad_flota
  * (mismo criterio único que el reporte de actividad: viaje = encendido y
  * velocidad > 5 km/h; ralentí = encendido y <= 5 km/h). La RPC no aporta
- * tiempo apagado observado, por lo que Stop permanece sin dato.
+ * tiempo apagado observado; Stop se incorpora por separado solo entre
+ * eventos consecutivos de detención.
  *
  * El total del rango es la duración del periodo consultado, limitada al
  * periodo realmente cargado (intersección con min/max(fecha) de la empresa),
@@ -103,10 +104,23 @@ export function calcularEventosResumidos(filas, totalSegundos) {
   });
 }
 
+/** NULL conserva la distinción entre Stop observado y ausencia de evidencia. */
+export function combinarStopObservado(filas, observaciones) {
+  const porClave = new Map(observaciones.map((f) => [`${f.placa}|${f.dia}`, f]));
+  return filas.map((fila) => {
+    const dato = porClave.get(`${fila.placa}|${fila.periodo}`);
+    const segundos = Number(dato?.stop_segundos);
+    return { ...fila, stop: dato?.stop_segundos == null || !Number.isFinite(segundos) ? null : segundos,
+      pct_stop: dato?.stop_segundos == null || !Number.isFinite(segundos) || !fila.total
+        ? null : porcentaje(segundos, fila.total) };
+  });
+}
+
 /** Totales del pie (la flota completa): sumas y porcentajes sobre la suma. */
 export function totalesEventosResumidos(filas) {
   const suma = (campo) => (filas || []).reduce((s, f) => s + Number(f[campo] || 0), 0);
-  const stop = null;
+  const conTotal = (filas || []).filter((f) => f.total != null);
+  const stop = conTotal.length && conTotal.every((f) => f.stop != null) ? suma('stop') : null;
   const idle = suma('idle');
   const drive = suma('drive');
   const total = suma('total');
@@ -118,7 +132,7 @@ export function totalesEventosResumidos(filas) {
     idle,
     drive,
     total,
-    pct_stop: null,
+    pct_stop: stop != null && valido ? porcentaje(stop, total) : null,
     pct_idle: pctIdle,
     pct_drive: pctDrive,
   };

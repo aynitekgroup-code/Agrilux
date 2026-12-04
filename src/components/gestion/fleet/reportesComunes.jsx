@@ -51,14 +51,11 @@ export function RelojEnVivo() {
  * Limita a 15 filas la parte visible de una tabla: el usuario puede abrir
  * todo con el botón "Ver más" (tipo flecha). `filasVistas` es la sección a
  * renderizar; el resto de la pantalla y los exports deben seguir usando la
- * lista completa. Al cambiar la lista de filas (otro rango/reporte) vuelve
- * a contraerse.
+ * lista completa. No se contrae por actualizaciones periódicas del proveedor;
+ * solo el usuario alterna su visibilidad.
  */
 export function useLimiteFilas(filas = [], limite = FILAS_INICIALES_TABLA) {
   const [expandido, setExpandido] = useState(false);
-  useEffect(() => {
-    setExpandido(false);
-  }, [filas]);
   const filasVistas = useMemo(() => (expandido ? filas : filas.slice(0, limite)), [filas, expandido, limite]);
   return {
     filasVistas,

@@ -15,7 +15,7 @@ test('unidades Hunter se ordenan por nombre con números naturales', () => {
   const filas = [{ unidad: 'CASE 10', equipo_id: '2' }, { unidad: 'CASE 2', equipo_id: '1' }];
   assert.deepEqual(filas.sort(compararUnidades).map((f) => f.unidad), ['CASE 2', 'CASE 10']);
 });
-import { calcularEventosResumidos, segundosDelDia } from '../src/lib/agrotrackEventosResumidos.js';
+import { calcularEventosResumidos, combinarStopObservado, segundosDelDia, totalesEventosResumidos } from '../src/lib/agrotrackEventosResumidos.js';
 import { recortarVisitasConSql } from '../src/lib/agrotrackVisitasDia.js';
 import { readFileSync } from 'node:fs';
 
@@ -49,6 +49,22 @@ test('un rango con huecos no convierte tiempo no observado en Stop', () => {
   assert.equal(fila.pct_stop, null);
   assert.equal(fila.drive, 30);
   assert.equal(fila.idle, 30);
+});
+
+test('Stop solo incorpora evidencia observada de la misma placa y día', () => {
+  const filas = [
+    { placa: 'A', periodo: '2026-12-03', total: 86400, stop: null },
+    { placa: 'A', periodo: '2026-12-04', total: 86400, stop: null },
+  ];
+  const resultado = combinarStopObservado(filas, [
+    { placa: 'A', dia: '2026-12-03', stop_segundos: 600 },
+    { placa: 'A', dia: '2026-12-04', stop_segundos: null },
+  ]);
+  assert.equal(resultado[0].stop, 600);
+  assert.equal(resultado[0].pct_stop, 0.7);
+  assert.equal(resultado[1].stop, null);
+  assert.equal(resultado[1].pct_stop, null);
+  assert.equal(totalesEventosResumidos(resultado).stop, null);
 });
 
 test('duración diaria respeta medianoche Perú y extremos parciales', () => {
