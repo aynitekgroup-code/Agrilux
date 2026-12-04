@@ -29,6 +29,8 @@ import {
   loginZonar, crudoUnidades, crudoArbolUnidades, crudoHistorial, hoyPeru, restarDias,
 } from './src/zonar.js';
 import { fechaDesdeJsonZonar, armarFilaZonar } from './lib/parse.js';
+import { auditarHistorial } from './src/auditoria.js';
+import { supervisarZonar } from './src/supervision.js';
 
 function parsear(argv) {
   return parseArgs({
@@ -159,6 +161,32 @@ async function main() {
 
   const log = crearLog();
   log.info(`Agente Zonar→Agrilux · comando: ${comando} · log: ${log.archivo}`);
+
+  if (comando === 'supervisar') {
+    const agrilux = await conectarAgrilux(cfg.agrilux);
+    log.info(`Supervisión Zonar: ${JSON.stringify(await supervisarZonar(agrilux.supabase, agrilux.empresaId))}`);
+    return;
+  }
+
+  if (comando === 'auditar') {
+    const placa = String(values.unidades || '').trim().toUpperCase();
+    const dia = values.desde;
+    if (!placa || placa.includes(',') || !dia || (values.hasta && values.hasta !== dia)) {
+      throw new Error('Usa auditar --unidades=PLACA --desde=AAAA-MM-DD para una unidad y un día.');
+    }
+    const { listarUnidades, historialUnidad } = await import('./src/zonar.js');
+    const sesion = await loginZonar(cfg.zonar);
+    const unidades = await listarUnidades(cfg.zonar, sesion.token);
+    const coincidencias = unidades.filter((u) => String(u.nombre || '').split('/')[0].trim().toUpperCase() === placa);
+    if (coincidencias.length !== 1) throw new Error('La placa no identifica exactamente una unidad de Zonar.');
+    const agrilux = await conectarAgrilux(cfg.agrilux);
+    const resultado = await auditarHistorial({
+      ...agrilux, unitId: coincidencias[0].unitId, placa, dia, zonar: cfg.zonar,
+      token: sesion.token, historialUnidad, fechaModo: cfg.corrida.fecha_modo,
+    });
+    log.info(`Auditoría de historial: ${JSON.stringify(resultado)}`);
+    return;
+  }
 
   if (comando === 'descubrir') {
     await modoDescubrir(cfg, log);

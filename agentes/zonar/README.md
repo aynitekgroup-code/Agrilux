@@ -38,6 +38,21 @@ Listo en 142s · unidades 44/44 · marcas 36180 · filas 36180 · nuevas 8124
 
 ## Tiempo real (Agrilux conectado a Zonar)
 
+### Auditoría y supervisión de sincronización
+
+```sh
+node agente.mjs auditar --unidades=1414-1K --desde=2026-12-03
+node agente.mjs supervisar
+```
+
+La auditoría consulta una placa y un día, compara instantes, eventos y
+coordenadas, e informa coincidencias, marcas sin coincidencia y casos dudosos.
+Es exclusivamente de lectura: no corrige ni inserta datos. Una marca sin
+coincidencia todavía no se considera válida para inserción automática.
+La supervisión lee los latidos existentes, que no prueban frescura del GPS.
+No se ha identificado ni integrado el reporte oficial Stop/Idle/Drive de Zonar;
+estos comandos no lo sustituyen. No instalan trabajos programados.
+
 Además de la descarga diaria, el agente puede quedarse **conectado**:
 
 | Cada | Qué hace |
