@@ -141,6 +141,10 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
   const { filasVistas, expandido, alternar, total } = useLimiteFilas(filasCalculadas);
 
   const totales = useMemo(() => totalesEventosResumidos(filasCalculadas), [filasCalculadas]);
+  const diasConReporte = useMemo(() => new Set(filasCalculadas
+    .filter((f) => f.origen === 'zonar-oficial').map((f) => f.periodo)).size, [filasCalculadas]);
+  const diasDelRango = consulta?.desde && consulta?.hasta
+    ? Math.floor((Date.parse(consulta.hasta.slice(0, 10)) - Date.parse(consulta.desde.slice(0, 10))) / 86400000) + 1 : null;
 
   const puedeExportar = estado === 'ok' && filasCalculadas.some((f) => f.origen === 'zonar-oficial');
   const mensajePendiente =
@@ -215,6 +219,12 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
           </div>
         </div>
         {descargaError ? <p className="text-[10px] text-red-600">{descargaError}</p> : null}
+        {solicitado && (estado === 'ok' || estado === 'vacio') ? (
+          <p role="status" className="text-xs text-amber-700">
+            Cobertura oficial: {diasConReporte} de {diasDelRango || '—'} día(s) del rango.
+            {diasDelRango && diasConReporte < diasDelRango ? ' El resto aún no está importado o no tiene cierre oficial; no se muestra como cero.' : ''}
+          </p>
+        ) : null}
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-lg bg-slate-50 p-0.5" role="group" aria-label="Modo del reporte">
