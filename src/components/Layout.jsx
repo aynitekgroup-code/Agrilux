@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Camera, Leaf, Calendar, ClipboardList, Sprout, LogOut, Menu, X, MapPin, Shield, User, Sparkles, Key, Loader2, CheckCircle, Download, BookOpen, Trash2, Users, Building } from 'lucide-react';
+import { Camera, Leaf, Calendar, ClipboardList, LogOut, Menu, X, MapPin, Shield, User, Sparkles, Key, Loader2, CheckCircle, Download, BookOpen, Trash2, Users, Building } from 'lucide-react';
 import { useAuth } from '../lib/AuthContext';
-import { puedeVerInvernadero, soloModuloGestion } from '../lib/alcanceNavegacion';
+import { soloModuloGestion } from '../lib/alcanceNavegacion';
 import { supabase } from '../lib/supabase';
 import SelectorUbicacion from './SelectorUbicacion';
 import OnlineStatus from './OnlineStatus';
@@ -13,13 +13,12 @@ const navItems = [
   { path: '/ciclo',   icon: Calendar, label: 'Ciclo' },
   { path: '/parcela', icon: Leaf,    label: 'Parcela' },
   { path: '/gestion', icon: ClipboardList, label: 'Gestión' },
-  { path: '/invernadero', icon: Sprout, label: 'Invernadero' },
 ];
 
 export default function Layout({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, logout, empresa_activa_id, empresas_disponibles, empresasCargadasUsuario, setEmpresaActiva } = useAuth();
+  const { user, logout, empresa_activa_id, empresas_disponibles, setEmpresaActiva } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mostrarUbicacion, setMostrarUbicacion] = useState(false);
   const [adminModal, setAdminModal] = useState(false);
@@ -44,7 +43,7 @@ export default function Layout({ children }) {
   });
   const itemsNavegacion = (soloGestion
     ? navItems.filter((item) => item.path === '/gestion')
-    : navItems).filter((item) => item.path !== '/invernadero' || puedeVerInvernadero({ user, empresa_activa_id, empresas_disponibles, empresasCargadasUsuario }));
+    : navItems);
 
   const handleLogout = async () => {
     await logout();

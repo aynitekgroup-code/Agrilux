@@ -182,7 +182,6 @@ INSERT INTO tiendas (id, nombre, direccion, region) VALUES ('1zeKGra1FQdBpQ2oPbG
 INSERT INTO aliados (id, nombre, whatsapp, empresa, ubicacion, tipo) VALUES ('2S01ANu1SBwxXkcJGkBf', 'Serapio Dávila', '14696', 'Agrovet Dávila', 'Cutervo, cajamarca', 'aliado') ON CONFLICT (id) DO NOTHING;
 INSERT INTO aliados (id, nombre, whatsapp, empresa, ubicacion, tipo) VALUES ('AIFGIaIfId4bz5enJwc2', 'Carlos Pérez  Dávila', '979350367', 'Azucarera pomalca', 'Chiclayo, Lamabayeque', 'agricultor') ON CONFLICT (id) DO NOTHING;
 INSERT INTO aliados (id, nombre, whatsapp, empresa, ubicacion, tipo) VALUES ('Q7qIiJwkqLP5z91qX4Zp', 'Benjamín Rey', '999620943', 'Serfi', 'Huaral, Lima', 'agricultor') ON CONFLICT (id) DO NOTHING;
-INSERT INTO aliados (id, nombre, whatsapp, empresa, ubicacion, tipo) VALUES ('ZnL75RlN87XcqyvQorRs', 'Darwin D', '925268236', 'kallpa Greenz', NULL, 'aliado') ON CONFLICT (id) DO NOTHING;
 INSERT INTO aliados (id, nombre, whatsapp, empresa, ubicacion, tipo) VALUES ('c6w95hjlpKDBPywCnRBi', 'Aldo Schenone', NULL, 'ST2', 'Lima, perú', 'otro') ON CONFLICT (id) DO NOTHING;
 INSERT INTO aliados (id, nombre, whatsapp, empresa, ubicacion, tipo) VALUES ('fyPpneXkzyoJKwG0ZP6a', 'Hernán Rodríguez', '997974660', 'Agrotone', 'Valle del tambo, Arequipa', 'agricultor') ON CONFLICT (id) DO NOTHING;
 INSERT INTO aliados (id, nombre, whatsapp, empresa, ubicacion, tipo) VALUES ('mpcCaNKOPLadrBXVM7lo', 'Carlos Añaños', NULL, 'Tiyapuy', 'Ayacucho, perú', 'otro') ON CONFLICT (id) DO NOTHING;
