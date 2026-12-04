@@ -167,10 +167,6 @@ export function fechaDesdeJsonZonar(valor, modo = 'auto') {
   const dotnet = texto.match(/^\/Date\((\d+)(?:[+-]\d{4})?\)\/$/);
   if (dotnet) return isoPeruDesdeMs(Number(dotnet[1]));
 
-  // Texto del reporte de Zonar: la hora que muestra Zonar es la de Perú.
-  const excel = parseFechaZonar(texto);
-  if (excel) return excel;
-
   // "11/15/2026 11:58:27 PM" — formato real de GetUnitsHistory (mes/día/año,
   // con o sin segundos). La hora que muestra Zonar es la de Perú.
   const slash = texto.match(
@@ -183,6 +179,11 @@ export function fechaDesdeJsonZonar(valor, modo = 'auto') {
     if (ampm.toLowerCase() === 'p') h += 12;
     return `${anio}-${pad2(+mes)}-${pad2(+dia)}T${pad2(h)}:${min}:${seg || '00'}${PERU_OFFSET}`;
   }
+
+  // Los formatos numéricos AM/PM del historial se procesan primero: el
+  // importador de Excel interpreta fechas numéricas ambiguas como día/mes.
+  const excel = parseFechaZonar(texto);
+  if (excel) return excel;
 
   // "nov. 16 2026 8:13:27 p. m." — mes abreviado en español con segundos
   // (aparece en la sesión en español; parseFechaZonar no acepta segundos).

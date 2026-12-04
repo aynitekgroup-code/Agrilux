@@ -15,6 +15,7 @@ import { listarGeocercas } from './agrotrackGeocercas';
 import { cargarVehiculosMaestro } from './agrotrackVehiculos';
 import { supabase } from './supabase';
 import { codigoArea } from './agrotrackVisitasDia';
+import { obtenerActividadFlota } from './agrotrackFlota';
 import { construirFilasZonar, diasDelRango, UMBRAL_VELOCIDAD_DEFECTO, LIMITE_DIAS_VELOCIDADES } from './zonarVelocidadesCore';
 
 export { UMBRAL_VELOCIDAD_DEFECTO, LIMITE_DIAS_VELOCIDADES };
@@ -137,8 +138,23 @@ export async function leerVelocidadesZonar(empresaId, {
   if (cancelado()) return { filas: [], errores };
 
   const filasRpc = dias.flatMap((d) => porDia.get(d.dia) || []);
+  // El maestro puede ser incompleto; la actividad conserva la etiqueta
+  // original placa/área reportada por Zonar en el rango consultado.
+  let actividad = [];
+  try {
+    actividad = await obtenerActividadFlota(empresaId, {
+      desde: dias[0].desde, hasta: dias[dias.length - 1].hasta, agrupar: 'unidad',
+    });
+    if (actividad.length >= 1000) actividad = [];
+  } catch {
+    // Sin fuente legible no se asigna un área arbitraria.
+  }
+  const areasPorPlaca = new Map(actividad.map((f) => [String(f.placa || '').trim(), codigoArea(f.unidad, f.placa)]));
+  for (const u of unidades) {
+    if (!u.area && areasPorPlaca.get(u.placa)) u.area = areasPorPlaca.get(u.placa);
+  }
   // Unidades que reportaron pero no estaban en el maestro.
-  for (const f of filasRpc) agregar(f.placa, '');
+  for (const f of filasRpc) agregar(f.placa, areasPorPlaca.get(String(f.placa || '').trim()) || '');
 
   const filas = construirFilasZonar(filasRpc, {
     unidades,
