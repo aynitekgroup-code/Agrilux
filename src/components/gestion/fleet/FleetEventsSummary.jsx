@@ -18,10 +18,9 @@ import { leerEventosOficiales } from '../../../lib/zonarEventosOficiales';
  * motor apagado), Idle (encendida sin moverse) y Drive (en viaje), con sus
  * porcentajes sobre el rango.
  *
- * Los segundos salen de la RPC agrotrack_actividad_flota (agrupar 'unidad'):
- * Drive = viaje_segundos, Idle = ralenti_segundos y Stop queda sin dato si la
- * fuente no entrega tiempo apagado observado. Solo se descargan filas ya
- * agregadas por SQL (una por unidad), nunca las +100 mil posiciones.
+ * Los tres tiempos salen de la MISMA fila diaria del reporte 4 oficial de
+ * Zonar, copiada a zonar_eventos_oficiales. No se sustituyen con la actividad
+ * derivada de GPS si no existe una fila oficial para la unidad/día.
  */
 const COLUMNAS = [
   { id: 'stop', label: 'Stop' },
