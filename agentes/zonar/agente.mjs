@@ -32,6 +32,7 @@ import { fechaDesdeJsonZonar, armarFilaZonar } from './lib/parse.js';
 import { auditarHistorial } from './src/auditoria.js';
 import { supervisarZonar } from './src/supervision.js';
 import { reconciliarHistorial } from './src/reconciliar.js';
+import { descargarResumenOficial, guardarResumenesOficiales } from './src/resumenOficial.js';
 
 function parsear(argv) {
   return parseArgs({
@@ -168,6 +169,53 @@ async function main() {
   if (comando === 'supervisar') {
     const agrilux = await conectarAgrilux(cfg.agrilux);
     log.info(`Supervisión Zonar: ${JSON.stringify(await supervisarZonar(agrilux.supabase, agrilux.empresaId))}`);
+    return;
+  }
+
+  if (comando === 'resumen-oficial') {
+    const hoy = hoyPeru();
+    const diasRecientes = values['dias-recientes'] == null ? null : Number(values['dias-recientes']);
+    if (diasRecientes != null && (!Number.isInteger(diasRecientes) || diasRecientes < 1 || diasRecientes > 3)) {
+      throw new Error('--dias-recientes debe estar entre 1 y 3.');
+    }
+    if (diasRecientes && (values.desde || values.unidades || values.hasta)) {
+      throw new Error('No combines --dias-recientes con filtros manuales.');
+    }
+    if (values.hasta && values.hasta !== values.desde) throw new Error('Solo un día por ejecución manual.');
+    const dias = diasRecientes ? Array.from({ length: diasRecientes }, (_, i) => restarDias(hoy, i + 1))
+      : [values.desde || restarDias(hoy, 1)];
+    if (dias.some((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d) || d >= hoy)) {
+      throw new Error('El resumen oficial solo se importa para días cerrados de Perú.');
+    }
+    const { listarUnidades } = await import('./src/zonar.js');
+    const sesion = await loginZonar(cfg.zonar);
+    const unidades = await listarUnidades(cfg.zonar, sesion.token);
+    const placaFiltro = String(values.unidades || '').trim().toUpperCase();
+    if (placaFiltro.includes(',')) throw new Error('Indica solo una placa por filtro.');
+    const seleccion = unidades.map((u) => ({
+      unitId: u.unitId, placa: String(u.nombre || '').split('/')[0].trim().toUpperCase(),
+    })).filter((u) => !placaFiltro || u.placa === placaFiltro);
+    if (!seleccion.length || placaFiltro && seleccion.length !== 1
+      || new Set(seleccion.map((u) => u.placa)).size !== seleccion.length) {
+      throw new Error('La selección contiene placas duplicadas o no identifica la unidad.');
+    }
+    const filas = [];
+    let sinFila = 0;
+    for (const dia of dias) {
+      for (const item of seleccion) {
+        const fila = await descargarResumenOficial(cfg.zonar, sesion.token, { ...item, dia });
+        if (fila) filas.push(fila);
+        else sinFila += 1;
+        log.info(`Resumen oficial ${item.placa} ${dia}: ${fila ? 'validado' : 'sin fila en Zonar'}`);
+        if (seleccion.length > 1) await new Promise((resolve) => setTimeout(resolve, Math.max(200, cfg.corrida.delay_ms)));
+      }
+    }
+    let guardadas = 0;
+    if (values.aplicar && filas.length) {
+      const agrilux = await conectarAgrilux(cfg.agrilux);
+      guardadas = await guardarResumenesOficiales(agrilux.supabase, agrilux.empresaId, filas);
+    }
+    log.info(`Resumen oficial: ${JSON.stringify({ dias, unidades: seleccion.length, filas: filas.length, sinFila, guardadas, aplicado: Boolean(values.aplicar) })}`);
     return;
   }
 

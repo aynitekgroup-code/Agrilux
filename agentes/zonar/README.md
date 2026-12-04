@@ -50,8 +50,20 @@ coordenadas, e informa coincidencias, marcas sin coincidencia y casos dudosos.
 Es exclusivamente de lectura: no corrige ni inserta datos. Una marca sin
 coincidencia todavía no se considera válida para inserción automática.
 La supervisión lee los latidos existentes, que no prueban frescura del GPS.
-No se ha identificado ni integrado el reporte oficial Stop/Idle/Drive de Zonar;
-estos comandos no lo sustituyen. No instalan trabajos programados.
+Estos comandos no sustituyen la importación del reporte oficial de eventos;
+no instalan trabajos programados.
+
+### Eventos resumidos oficiales (reporte 4)
+
+`node agente.mjs resumen-oficial --desde=2026-12-03` valida sin escritura
+una fila por placa/día contra ReportViewer. `--aplicar` guarda exclusivamente
+Stop/Idle/Drive/Total oficiales en `zonar_eventos_oficiales`, sin derivarlos de
+GPS o geocercas. `--dias-recientes=2 --aplicar` cubre los dos días cerrados
+anteriores. Ejecutar primero `scripts/zonar-eventos-oficiales-20261204.sql`.
+Si Zonar no devuelve fila, queda **Sin dato**; la pantalla no sustituye los
+tiempos con una estimación ni prorratea días parciales. La tarea
+`instalar-resumen-oficial-6h.ps1` habilita actualización cada seis horas en
+esta PC; revisar sus logs tras la primera ejecución.
 
 ### Reconciliación histórica
 

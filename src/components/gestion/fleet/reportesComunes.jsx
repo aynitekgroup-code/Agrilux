@@ -327,7 +327,7 @@ export function haceCuanto(iso, ahora = new Date()) {
  * mes con el último dato real y expone `consulta` ({ desde, hasta, texto })
  * listo para la RPC.
  */
-export function useRango(periodo, rangoInicial = 'libre') {
+export function useRango(periodo, rangoInicial = 'libre', ultimoDiaCerrado = false) {
   const [rango, setRango] = useState(rangoInicial);
   const [dia, setDia] = useState('');
   const [mes, setMes] = useState('');
@@ -339,7 +339,8 @@ export function useRango(periodo, rangoInicial = 'libre') {
   // Precarga con el último día (o mes) que trae datos reales.
   useEffect(() => {
     if (!periodo?.hasta) return;
-    const ultimo = ultimoDiaLima(periodo.hasta);
+    const diaMaximo = ultimoDiaLima(periodo.hasta);
+    const ultimo = ultimoDiaCerrado && diaMaximo >= hoyLima() ? sumarDias(hoyLima(), -1) : diaMaximo;
     if (!ultimo) return;
     setDia((prev) => prev || ultimo);
     setMes((prev) => prev || ultimo.slice(0, 7));

@@ -1,18 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Database, FileSpreadsheet, Timer, CircleStop, Radio } from 'lucide-react';
-import { obtenerActividadFlota, rangoHoyLima } from '../../../lib/agrotrackFlota';
+import { rangoHoyLima } from '../../../lib/agrotrackFlota';
 import {
   segundosDelRango,
-  segundosDelDia,
-  calcularEventosResumidos,
-  combinarStopObservado,
+  aplicarEventosOficiales,
   totalesEventosResumidos,
   formatearHMS,
 } from '../../../lib/agrotrackEventosResumidos';
 import { useRango, ControlesRango, CuerpoEstado, useLimiteFilas, BotonVerMas, BotonActualizarAhora, useFiltroUnidadGrupo, ControlesFiltroUnidadGrupo, filtrarFilasPorPlaca, RelojEnVivo, useSolicitudReporte, BotonCalcular, AvisoCalcularReporte } from './reportesComunes';
 import { completarUnidadesReporte } from '../../../lib/agrotrackReporteFilas.js';
 import { codigoArea } from '../../../lib/agrotrackVisitasDia';
-import { leerStopObservado } from '../../../lib/stopObservado';
+import { leerEventosOficiales } from '../../../lib/zonarEventosOficiales';
 
 /**
  * Reporte 15 de Zonar "Eventos resumidos" (FASE 3.6, pedido por el Ing.
@@ -46,7 +44,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
   const {
     rango, setRango, dia, setDia, mes, setMes, desdeHora, setDesdeHora, hastaHora, setHastaHora,
     consulta: consultaRango, pendienteDeFecha: pendienteRango,
-  } = useRango(periodo);
+  } = useRango(periodo, 'dia', true);
   const {
     mostrar,
     setMostrar,
@@ -63,9 +61,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
   const { solicitado, solicitar } = useSolicitudReporte('eventos-resumidos');
   const [estado, setEstado] = useState('inactivo');
   const [intento, setIntento] = useState(0);
-  const [filas, setFilas] = useState([]);
-  const [stopObservado, setStopObservado] = useState([]);
-  const [avisoStop, setAvisoStop] = useState('');
+  const [oficiales, setOficiales] = useState([]);
   const [error, setError] = useState(null);
   const [rangoTexto, setRangoTexto] = useState('');
   const [descargaError, setDescargaError] = useState(null);
@@ -107,33 +103,18 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
     let cancelado = false;
     setEstado('cargando');
     setError(null);
-    setStopObservado([]);
-    setAvisoStop('');
-    obtenerActividadFlota(empresaId, {
-      desde: consulta.desde,
-      hasta: consulta.hasta,
-      placa: placa || null,
-      agrupar: 'dia',
-    })
-      .then(async (resultado) => {
+    setOficiales([]);
+    leerEventosOficiales(empresaId, consulta.desde, consulta.hasta, placa || null)
+      .then((resumen) => {
         if (cancelado) return;
-        if (resultado.length >= 1000) throw new Error('El reporte alcanzó el límite de filas. Reduce el rango para evitar resultados incompletos.');
-        try {
-          const observaciones = await leerStopObservado(empresaId, consulta.desde, consulta.hasta, placa || null);
-          if (cancelado) return;
-          setStopObservado(observaciones);
-        } catch {
-          if (cancelado) return;
-          setAvisoStop('Stop observado no disponible. Revisar la función SQL o reducir el rango; Idle y Drive siguen visibles.');
-        }
-        setFilas(resultado);
-        setEstado(resultado.length ? 'ok' : 'vacio');
+        setOficiales(resumen);
+        setEstado(resumen.length ? 'ok' : 'vacio');
         setRangoTexto(consulta.texto);
         setGeneradoEn(new Date());
       })
       .catch((e) => {
         if (cancelado) return;
-        setFilas([]);
+        setOficiales([]);
         setError(e?.message || 'No se pudo cargar el reporte.');
         setEstado('error');
       });
@@ -142,11 +123,6 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
     };
   }, [empresaId, consulta, placa, pendienteDeFecha, solicitado, intento]);
 
-  const filasFiltradas = useMemo(
-    () => filtrarFilasPorPlaca(filas, placasFiltro, (fila) => fila?.placa),
-    [filas, placasFiltro],
-  );
-
   // Duración real del rango (limitada al periodo cargado): es el denominador
   // de los porcentajes y el Total de cada fila.
   const totalSegundos = useMemo(
@@ -154,20 +130,19 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
     [consulta, periodo, modoReporte],
   );
 
-  const filasCalculadas = useMemo(() => combinarStopObservado(completarUnidadesReporte(
-    filasFiltradas, filtrarFilasPorPlaca(unidades, placasFiltro),
-  ).map((fila) => {
-    const duracion = segundosDelDia(fila.periodo, consulta, modoReporte === 'tiempo-real' ? null : periodo);
-    const sinDatos = fila.sin_datos_rango || Number(fila.posiciones) === 0;
-    return calcularEventosResumidos([{ ...fila, sin_datos_rango: sinDatos }], duracion)[0];
-  }), stopObservado), [filasFiltradas, unidades, placasFiltro, consulta, modoReporte, periodo, stopObservado]);
+  const filasCalculadas = useMemo(() => {
+    const areaPorPlaca = new Map(unidades.map((u) => [String(u.placa).toUpperCase(), u.area || u.descripcion || u.modelo]));
+    const oficial = aplicarEventosOficiales([], filtrarFilasPorPlaca(oficiales, placasFiltro), consulta)
+      .map((f) => ({ ...f, unidad: areaPorPlaca.get(String(f.placa).toUpperCase()) || f.unidad }));
+    return completarUnidadesReporte(oficial, filtrarFilasPorPlaca(unidades, placasFiltro));
+  }, [unidades, placasFiltro, consulta, oficiales]);
 
   // Tabla limitada a 15 filas; totales, filtros y Excel usan todo.
   const { filasVistas, expandido, alternar, total } = useLimiteFilas(filasCalculadas);
 
   const totales = useMemo(() => totalesEventosResumidos(filasCalculadas), [filasCalculadas]);
 
-  const puedeExportar = (estado === 'ok' || estado === 'vacio') && filasCalculadas.length > 0 && totalSegundos > 0;
+  const puedeExportar = estado === 'ok' && filasCalculadas.some((f) => f.origen === 'zonar-oficial');
   const mensajePendiente =
     rango === 'todo' && !periodo?.desde
       ? 'Esta empresa todavía no tiene periodo cargado en agrotrack_posiciones, así que no hay cifras que mostrar.'
@@ -196,8 +171,8 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
             <h2 className="text-base font-bold text-slate-900">Eventos resumidos (Stop / Idle / Drive)</h2>
             <p className="text-xs text-slate-500">
               {modoReporte === 'tiempo-real'
-                ? 'Vista Agrilux comparable con el reporte 15 de Zonar; los criterios y la cobertura pueden diferir en el día en curso.'
-                : 'Vista Agrilux comparable con el reporte 15 de Zonar; no es el resumen oficial del proveedor.'}
+                ? 'El día en curso aún no tiene cierre oficial de Zonar; se mostrará Sin dato oficial.'
+                : 'Resumen oficial de Zonar por día completo cuando está disponible; sin fila oficial se muestra «Sin dato».'}
             </p>
             {generadoEn ? (
               <p className="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -240,7 +215,6 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
           </div>
         </div>
         {descargaError ? <p className="text-[10px] text-red-600">{descargaError}</p> : null}
-        {avisoStop ? <p role="status" className="text-xs text-amber-700">{avisoStop}</p> : null}
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-lg bg-slate-50 p-0.5" role="group" aria-label="Modo del reporte">
@@ -250,9 +224,9 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-semibold transition-colors ${
                 modoReporte === 'tiempo-real' ? 'bg-forest text-white' : 'text-slate-500 hover:text-forest'
               }`}
-               title="Estimación Agrilux con las posiciones Zonar sincronizadas; consultar bajo demanda"
+               title="El proveedor todavía no ha cerrado el resumen oficial del día de hoy"
             >
-               <Radio size={13} className={modoReporte === 'tiempo-real' ? 'animate-pulse' : ''} /> Hoy (Zonar sincronizado)
+               <Radio size={13} /> Hoy (sin cierre oficial)
             </button>
             <button
               type="button"
@@ -265,9 +239,8 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
             </button>
           </div>
           {modoReporte === 'tiempo-real' ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
-              {generadoEn ? 'Consulta actualizada · ver hora de generación' : 'Esperando primera lectura'}
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700">
+              {generadoEn ? 'Sin cierre oficial del día; consulta histórica al día siguiente' : 'Sin cierre oficial del día'}
             </span>
           ) : null}
         </div>
@@ -298,7 +271,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
         estado={estado}
         error={error}
         onReintentar={() => setIntento((n) => n + 1)}
-        mensajeVacio={`No hay posiciones en ${rangoTexto || 'el rango elegido'}${placa ? ` para la unidad ${placa}` : ''}. Prueba con otro día/mes o con “Todas las unidades”.`}
+        mensajeVacio={`Zonar no devolvió un resumen oficial de día completo en ${rangoTexto || 'el rango elegido'}${placa ? ` para la unidad ${placa}` : ''}. Prueba con un día cerrado o con “Todas las unidades”.`}
         childrenCuandoVacio={filasCalculadas.length > 0}
       >
         {solicitado && (estado === 'ok' || estado === 'vacio') && filasCalculadas.length ? (
@@ -310,6 +283,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
                     <th className="px-3 py-2.5 font-bold text-left">Placa</th>
                     <th className="px-3 py-2.5 font-bold text-left">Área</th>
                     <th className="px-3 py-2.5 font-bold text-left">Fecha</th>
+                    <th className="px-3 py-2.5 font-bold text-left">Fuente</th>
                     {COLUMNAS.map((col) => (
                       <th key={col.id} className="px-3 py-2.5 font-bold text-right">
                         {col.id === 'stop' ? (
@@ -332,6 +306,9 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
                       </td>
                       <td className="px-3 py-1 text-slate-600">{codigoArea(fila.unidad, fila.placa) || '—'}</td>
                       <td className="px-3 py-1 text-slate-600">{fila.periodo || 'Sin dato'}</td>
+                      <td className={`px-3 py-1 whitespace-nowrap text-[10px] font-semibold ${fila.origen === 'zonar-oficial' ? 'text-emerald-700' : 'text-amber-700'}`}>
+                        {fila.origen === 'zonar-oficial' ? 'Zonar oficial' : 'Sin dato oficial'}
+                      </td>
                       <CeldaTiempo segundos={fila.stop} pct={fila.pct_stop} clase="text-slate-700" />
                       <CeldaTiempo segundos={fila.idle} pct={fila.pct_idle} clase="text-amber-600" />
                       <CeldaTiempo segundos={fila.drive} pct={fila.pct_drive} clase="text-emerald-700" />
@@ -341,7 +318,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
                 </tbody>
                 <tfoot>
                   <tr className="bg-slate-50 text-slate-700 font-bold">
-                    <td className="px-3 py-2.5" colSpan={3}>
+                     <td className="px-3 py-2.5" colSpan={4}>
                       Totales de {filasCalculadas.length} fila{filasCalculadas.length === 1 ? '' : 's'}
                     </td>
                     <td className="px-3 py-2.5 text-right">
@@ -371,7 +348,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
             <BotonVerMas expandido={expandido} onAlternar={alternar} total={total} />
 
             <p className="px-4 py-2 text-[10px] text-slate-400 border-t border-slate-50">
-              Total del rango: {formatearHMS(totalSegundos)} · Stop observado solo entre marcas consecutivas de detención (máx. 10 min); los huecos sin GPS no son Stop. No equivale al Stop oficial de Zonar.
+              Solo se suman filas oficiales completas del proveedor. Los días parciales y las unidades sin fila oficial no se estiman ni se atribuyen a Stop.
             </p>
           </>
         ) : null}
@@ -386,7 +363,7 @@ export default function FleetEventsSummary({ empresaId, periodo = null, fuente =
           'Aún no hay datos reales para esta empresa.'
         )}
         <span className="block mt-0.5">
-          Drive: encendido y &gt; 5 km/h · Idle: encendido y ≤ 5 km/h · Stop observado: solo intervalos con dos eventos de detención consecutivos y hasta 10 min; sin evidencia queda sin dato · hora de Perú.
+          Stop, Idle y Drive provienen juntos del reporte 4 «Eventos resumidos» de Zonar. No se usan geocercas ni se completan huecos con estimaciones · hora de Perú.
         </span>
       </p>
     </div>

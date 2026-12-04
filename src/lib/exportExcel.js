@@ -333,7 +333,7 @@ export const exportarLotesExcel = exportarPermanenciasLotesExcel;
 /**
  * Reporte 15 de Zonar "Eventos resumidos" a Excel: Stop / Idle / Drive por
  * unidad con su porcentaje, mismas cifras que la pantalla y hoja de criterio.
- * @param {Array} filas  filas de agrotrack_actividad_flota (agrupar 'unidad')
+  * @param {Array} filas  filas oficiales ya calculadas
  * @param {{totalSegundos?: number|null, rangoTexto?: string, placa?: string}} opciones
  */
 export function exportarEventosResumidosExcel(filas, { totalSegundos = null, rangoTexto = '', placa = '', calculadas: yaCalculadas = false } = {}) {
@@ -344,6 +344,7 @@ export function exportarEventosResumidosExcel(filas, { totalSegundos = null, ran
     'Placa': f.placa,
     'Área': codigoArea(f.unidad, f.placa) || '',
     'Fecha': f.periodo || '',
+    'Fuente': f.origen === 'zonar-oficial' ? 'Zonar oficial · reporte 4' : 'Sin dato oficial',
     'Total Stop': f.stop == null ? '' : formatearHMS(f.stop),
     'Stop %': f.pct_stop,
     'Total Idle': f.total == null ? '' : formatearHMS(f.idle),
@@ -351,7 +352,7 @@ export function exportarEventosResumidosExcel(filas, { totalSegundos = null, ran
     'Total Drive': f.total == null ? '' : formatearHMS(f.drive),
     'Drive %': f.pct_drive,
     'Total': f.total == null ? '' : formatearHMS(f.total),
-    'Observación': f.sin_datos_rango ? 'Sin datos en el rango; tiempos no disponibles' : '',
+    'Observación': f.origen === 'zonar-oficial' ? '' : 'Zonar no devolvió una fila oficial para este día/rango.',
   }));
 
   // Totales al pie (la flota completa), igual que en la consola.
@@ -360,6 +361,7 @@ export function exportarEventosResumidosExcel(filas, { totalSegundos = null, ran
     'Placa': 'TOTALES',
     'Área': `${calculadas.length} unidad(es)`,
     'Fecha': '',
+    'Fuente': 'Solo filas oficiales',
     'Total Stop': totales.stop == null ? '' : formatearHMS(totales.stop),
     'Stop %': totales.pct_stop,
     'Total Idle': totales.total > 0 ? formatearHMS(totales.idle) : '',
@@ -371,22 +373,18 @@ export function exportarEventosResumidosExcel(filas, { totalSegundos = null, ran
 
   const ws = XLSX.utils.json_to_sheet(datos);
   ws['!cols'] = [
-    { wch: 12 }, { wch: 30 }, { wch: 14 }, { wch: 13 }, { wch: 9 },
+    { wch: 12 }, { wch: 30 }, { wch: 14 }, { wch: 26 }, { wch: 13 }, { wch: 9 },
     { wch: 13 }, { wch: 9 }, { wch: 13 }, { wch: 10 }, { wch: 13 }, { wch: 42 },
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'Eventos resumidos');
 
   const criterio = [
-    { Concepto: 'Reporte', Detalle: 'Eventos resumidos de Agrilux (comparar con Zonar, no réplica exacta)' },
+    { Concepto: 'Reporte', Detalle: 'Copia diaria del reporte 4 Eventos resumidos de Zonar' },
     { Concepto: 'Rango', Detalle: rangoTexto || 'Todo el periodo cargado' },
     { Concepto: 'Unidad', Detalle: placa || 'Todas las unidades' },
-    { Concepto: 'Fuente', Detalle: 'public.agrotrack_posiciones: Idle y Drive agregados; Stop observado desde eventos consecutivos de detención' },
-    { Concepto: 'Drive', Detalle: 'Motor encendido y velocidad > 5 km/h' },
-    { Concepto: 'Idle', Detalle: 'Motor encendido y velocidad <= 5 km/h' },
-    { Concepto: 'Stop', Detalle: 'Solo entre dos marcas consecutivas Estacionado/Apagado hasta 10 minutos; no incluye huecos sin señal ni equivale al Stop oficial de Zonar.' },
-    { Concepto: 'Total', Detalle: `Duración del rango${totalSegundos ? ` (${formatearHMS(totalSegundos)})` : ''}, limitada al periodo realmente cargado` },
-    { Concepto: 'Porcentajes', Detalle: 'Idle y Drive sobre el rango consultado; el resto no implica Stop ni suma necesariamente 100%' },
-    { Concepto: 'Recorrido', Detalle: 'Haversine entre puntos consecutivos, tramos <= 10 min, saltos >= 5 km descartados' },
+    { Concepto: 'Fuente', Detalle: 'Zonar ReportViewer: reporte 4, un día completo por unidad. No se usa GPS ni geocercas de Agrilux.' },
+    { Concepto: 'Total', Detalle: '23:59:59 por día completo en el reporte original. Los rangos parciales no se prorratean.' },
+    { Concepto: 'Porcentajes', Detalle: 'Calculados sobre el total oficial de la misma fila; redondeo a un decimal.' },
     { Concepto: 'Horario', Detalle: 'Hora de Perú (UTC-5)' },
     { Concepto: 'Generado', Detalle: new Date().toLocaleString('es-PE') },
   ];

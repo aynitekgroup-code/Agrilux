@@ -110,10 +110,43 @@ export function combinarStopObservado(filas, observaciones) {
   return filas.map((fila) => {
     const dato = porClave.get(`${fila.placa}|${fila.periodo}`);
     const segundos = Number(dato?.stop_segundos);
-    return { ...fila, stop: dato?.stop_segundos == null || !Number.isFinite(segundos) ? null : segundos,
+    return { ...fila, origen: 'agrilux-observado',
+      stop: dato?.stop_segundos == null || !Number.isFinite(segundos) ? null : segundos,
       pct_stop: dato?.stop_segundos == null || !Number.isFinite(segundos) || !fila.total
         ? null : porcentaje(segundos, fila.total) };
   });
+}
+
+/** Anteponer los tiempos oficiales íntegros; no mezclar estados ni prorratear días. */
+export function aplicarEventosOficiales(filas, oficiales, consulta) {
+  const desde = Date.parse(consulta?.desde || '');
+  const hasta = Date.parse(consulta?.hasta || '');
+  const presentes = new Map(filas.map((f, i) => [`${String(f.placa).toUpperCase()}|${f.periodo}`, i]));
+  const resultado = filas.map((f) => ({
+    ...f, origen: 'sin-resumen-oficial', stop: null, idle: null, drive: null,
+    total: null, pct_stop: null, pct_idle: null, pct_drive: null,
+  }));
+  for (const o of oficiales) {
+    const inicioDia = Date.parse(`${o.dia}T00:00:00-05:00`);
+    if (!Number.isFinite(desde) || !Number.isFinite(hasta)
+      || desde > inicioDia || hasta < inicioDia + 86399000) continue;
+    const total = Number(o.total_segundos);
+    const stop = Number(o.stop_segundos);
+    const idle = Number(o.idle_segundos);
+    const drive = Number(o.drive_segundos);
+    if (total !== 86399 || ![stop, idle, drive].every(Number.isFinite)
+      || stop + idle + drive !== total) continue;
+    const clave = `${String(o.placa).toUpperCase()}|${o.dia}`;
+    const i = presentes.get(clave);
+    const previo = i == null ? { placa: o.placa, periodo: o.dia, unidad: o.placa } : resultado[i];
+    const fila = { ...previo, sin_datos_rango: false, origen: 'zonar-oficial',
+      sincronizado_en: o.sincronizado_en, stop, idle, drive, total,
+      pct_stop: porcentaje(stop, total), pct_idle: porcentaje(idle, total),
+      pct_drive: porcentaje(drive, total) };
+    if (i == null) { presentes.set(clave, resultado.length); resultado.push(fila); }
+    else resultado[i] = fila;
+  }
+  return resultado;
 }
 
 /** Totales del pie (la flota completa): sumas y porcentajes sobre la suma. */
@@ -121,9 +154,9 @@ export function totalesEventosResumidos(filas) {
   const suma = (campo) => (filas || []).reduce((s, f) => s + Number(f[campo] || 0), 0);
   const conTotal = (filas || []).filter((f) => f.total != null);
   const stop = conTotal.length && conTotal.every((f) => f.stop != null) ? suma('stop') : null;
-  const idle = suma('idle');
-  const drive = suma('drive');
-  const total = suma('total');
+  const idle = conTotal.length ? suma('idle') : null;
+  const drive = conTotal.length ? suma('drive') : null;
+  const total = conTotal.length ? suma('total') : null;
   const valido = total > 0;
   const pctDrive = valido ? porcentaje(drive, total) : null;
   const pctIdle = valido ? porcentaje(idle, total) : null;
