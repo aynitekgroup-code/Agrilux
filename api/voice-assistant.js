@@ -928,13 +928,20 @@ async function handlerMapa(req, res, { OPENROUTER_API_KEY }) {
 /*  - La respuesta se valida aquí y otra vez en el cliente antes de verse.   */
 /* ========================================================================== */
 
-const MODOS_GESTION = new Set(['briefing', 'alertas', 'reporte', 'geocerca', 'corte', 'preguntar']);
+const MODOS_GESTION = new Set(['briefing', 'alertas', 'reporte', 'geocerca', 'corte', 'preguntar', 'sentinel']);
 /** Modos que deben responder JSON (si no sale JSON, se responde con error). */
 const MODOS_GESTION_JSON = new Set(['alertas', 'geocerca', 'corte']);
 /** Tope del contexto que acepta este handler (más de esto se recorta). */
 const LIMITE_CONTEXTO_GESTION = 7000;
 
 const PROMPTS_GESTION = {
+  sentinel: `Eres un asistente agronómico preventivo para palta. Interpreta únicamente
+las mediciones resumidas y reglas entregadas. Explica condiciones ambientales
+inusuales y posibles condiciones de estrés térmico o hídrico, con incertidumbre,
+y recomienda inspección agronómica. No diagnostiques Lasiodiplodia ni otras
+enfermedades, no inventes probabilidades, muestras, lecturas ni recomendaciones
+de aplicación. La humedad de suelo relativa no es contenido volumétrico. Si
+faltan datos, indícalo. Los datos simulados no describen un cultivo real.`,
   briefing: `Eres el analista de flota de Agrilux (AgroTrack), plataforma agrícola peruana.
 Recibes el RESUMEN DEL DÍA de una flota (cifras ya agregadas en la base de datos).
 Entrega un briefing matutino para el jefe de operaciones.

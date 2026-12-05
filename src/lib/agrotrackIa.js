@@ -18,7 +18,7 @@ export const LIMITE_CONTEXTO_IA = 7000;
 
 /**
  * Llama a un modo de gestión de /api/voice-assistant.
- * @param {{modo: 'briefing'|'alertas'|'reporte'|'geocerca'|'corte', contexto: string|object}} params
+ * @param {{modo: 'briefing'|'alertas'|'reporte'|'geocerca'|'corte'|'sentinel', contexto: string|object}} params
  * @returns {Promise<{modo: string, texto: string, datos: object|null, provider: string|null}>}
  * @throws {Error} con mensaje en español (HTTP, sin proveedores o error del servidor).
  */

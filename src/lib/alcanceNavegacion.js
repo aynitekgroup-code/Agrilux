@@ -32,3 +32,11 @@ export function soloModuloGestion({ empresa_activa_id, empresas_disponibles, ema
   const activa = lista.find((empresa) => empresa?.id === empresa_activa_id);
   return EMPRESAS_SOLO_GESTION.includes(normalizar(activa?.nombre));
 }
+
+/** Sentinel falla cerrado mientras se cargan membresías y excluye Pomalca. */
+export function puedeVerSentinel({ user, empresa_activa_id, empresas_disponibles, empresasCargadasUsuario } = {}) {
+  if (!user?.uid || empresasCargadasUsuario !== user.uid || !empresa_activa_id) return false;
+  const empresas = Array.isArray(empresas_disponibles) ? empresas_disponibles : [];
+  const activa = empresas.find((e) => e.id === empresa_activa_id);
+  return Boolean(activa) && !empresas.some((e) => normalizar(e.nombre) === 'pomalca');
+}

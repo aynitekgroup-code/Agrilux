@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from
 import { AuthProvider, useAuth } from './lib/AuthContext';
 import { AgentProvider } from './lib/AgentContext';
 import { useExperienceType } from './lib/useExperienceType';
-import { soloModuloGestion } from './lib/alcanceNavegacion';
+import { puedeVerSentinel, soloModuloGestion } from './lib/alcanceNavegacion';
 import WebLayout from './components/layout/WebLayout';
 import MobileLayout from './components/layout/MobileLayout';
 import SelectorUbicacion from './components/SelectorUbicacion';
@@ -34,6 +34,7 @@ const Diagnostico = lazy(() => import('./modules/diagnostico/DiagnosticoPage'));
 const MiParcela = lazy(() => import('./modules/parcela/ParcelaPage'));
 const CicloCultivo = lazy(() => import('./modules/ciclo/CicloPage'));
 const Gestion = lazy(() => import('./modules/gestion/GestionPage'));
+const Sentinel = lazy(() => import('./modules/sentinel/SentinelPage'));
 const AgroTrackPomalca = lazy(() => import('./modules/gestion/AgroTrackPomalcaPage'));
 const Admin = lazy(() => import('./pages/admin/Admin'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
@@ -80,6 +81,15 @@ function RutaSoloGestion({ children }) {
   });
   if (soloGestion) return <Navigate to="/gestion/vehiculos-flota" replace />;
   return children;
+}
+
+function RutaSentinel() {
+  const auth = useAuth();
+  if (!auth.user) return <Navigate to="/registro" replace />;
+  if (!auth.isAprobado) return <PantallaPendiente />;
+  if (auth.empresasCargadasUsuario !== auth.user.uid) return <div role="status" className="p-6">Comprobando acceso…</div>;
+  if (!puedeVerSentinel(auth)) return <Navigate to="/gestion" replace />;
+  return <Sentinel />;
 }
 
 function PantallaPendiente() {
@@ -299,6 +309,7 @@ function AppRoutes() {
               user && isAprobado ? <Navigate to="/gestion/vehiculos-flota?section=reportes" replace /> : user ? <PantallaPendiente /> : <Navigate to="/registro" />
             } />
             <Route path="/gestion/finanzas" element={<Navigate to="/gestion" replace />} />
+            <Route path="/sentinel" element={<RutaSentinel />} />
             <Route path="/empresa/miembros" element={
               <EmpresaGuard>
                 <EmpresaMiembros />
