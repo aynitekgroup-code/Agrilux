@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Scale, Loader2, FileSpreadsheet, AlertTriangle, Clock } from 'lucide-react';
 import { hoyLima } from './reportesComunes';
 import { leerBalanceMaquinaria, UMBRAL_SIN_SENAL_DEFECTO } from '../../../lib/balanceMaquinaria';
@@ -7,7 +7,7 @@ import { formatearDuracion } from '../../../lib/duracionReporte';
 const fmt = (seg) => formatearDuracion(seg);
 
 /**
- * Balance de maquinaria para pagos (Zonar y Hunter 360):
+ * Balance diagnóstico de maquinaria (Zonar y Hunter 360):
  * 24 h = ENCENDIDO + APAGADO + SIN SEÑAL, por unidad y día.
  * La suma está garantizada por la RPC (sin señal = tiempo transcurrido - clasificado).
  */
@@ -22,9 +22,18 @@ export default function BalanceMaquinaria({ empresaId }) {
   const [exportError, setExportError] = useState('');
   const [abierto, setAbierto] = useState('');
   const [balance, setBalance] = useState(null);
+  const consultaActual = useRef(0);
+  const invalidar = () => {
+    consultaActual.current += 1;
+    setFilas([]);
+    setEstado('inactivo');
+    setAvisoSincronizacion('');
+    setError('');
+  };
 
   const ejecutar = async () => {
     if (!empresaId || !dia) return;
+    const consulta = ++consultaActual.current;
     setEstado('cargando'); setError(''); setAvisoSincronizacion(''); setFilas([]);
     try {
       // Hunter: primero se completa el día con el recorrido real (30 s por
@@ -35,23 +44,33 @@ export default function BalanceMaquinaria({ empresaId }) {
         // poca memoria. Se completa el día antes de calcular el balance.
         let completos = 0;
         let fallos = 0;
+        let alcanzadoLimite = true;
         for (let offset = 0; offset < 300; offset += 25) {
           // eslint-disable-next-line no-await-in-loop
           const { data, error: fallo } = await supabase.functions.invoke('hunter-sincra-dia', { body: { dia, offset, limite: 25 } });
           if (fallo || !data?.ok) throw new Error('No se pudo completar la sincronización Hunter. El balance no acredita cobertura completa.');
           completos += Number(data.unidades || 0);
           fallos += Number(data.fallos || 0);
-          if (!data.unidades || data.unidades < 25) break;
+          if (!data.unidades || data.unidades < 25) {
+            alcanzadoLimite = false;
+            break;
+          }
         }
-        if (fallos) setAvisoSincronizacion(`${fallos} equipos Hunter fallaron durante la sincronización. Este balance puede estar incompleto.`);
-        if (!completos) setAvisoSincronizacion('Hunter no devolvió equipos sincronizados; el balance puede estar incompleto.');
+        if (consulta !== consultaActual.current) return;
+        const avisos = [];
+        if (fallos) avisos.push(`${fallos} equipos Hunter fallaron durante la sincronización.`);
+        if (!completos) avisos.push('Hunter no devolvió equipos sincronizados.');
+        if (alcanzadoLimite) avisos.push('Se alcanzó el límite de 300 equipos; pueden existir más.');
+        if (avisos.length) setAvisoSincronizacion(`${avisos.join(' ')} El balance puede estar incompleto.`);
       }
       const resultado = await leerBalanceMaquinaria(empresaId, {
         fuente, dia, umbral: Number(umbral) || UMBRAL_SIN_SENAL_DEFECTO,
       });
+      if (consulta !== consultaActual.current) return;
       setFilas(resultado);
       setEstado(resultado.length ? 'ok' : 'vacio');
     } catch (e) {
+      if (consulta !== consultaActual.current) return;
       setError(e?.message || 'No se pudo calcular el balance.');
       setEstado('error');
     }
@@ -78,7 +97,8 @@ export default function BalanceMaquinaria({ empresaId }) {
         'Encendido oficial': f.resumen_oficial ? fmt(f.resumen_oficial.encendido_seg) : '',
         'Apagado oficial': f.resumen_oficial ? fmt(f.resumen_oficial.apagado_seg) : '',
         'Apagado hipotético incluido': fmt(f.apagado_hipotesis_seg || 0),
-        'Huecos sin señal': f.huecos.length,
+         'Huecos sin señal': f.huecos.length,
+         'Horas pagables': 'Pendiente de parte de campo validado',
         Cuadra: f.cuadra ? 'Sí' : 'No',
       }));
       exportarTablaExcel(`Agrilux_Balance_Maquinaria_${fuente}`, planas, {
@@ -87,14 +107,16 @@ export default function BalanceMaquinaria({ empresaId }) {
           ['Cobertura sin hipótesis (%)', 'Cobertura sin hipótesis (%)'],
           ['Resumen oficial', 'Resumen oficial'], ['Encendido oficial', 'Encendido oficial'],
           ['Apagado oficial', 'Apagado oficial'], ['Apagado hipotético incluido', 'Apagado hipotético incluido'],
-          ['Huecos sin señal', 'Huecos sin señal'], ['Cuadra', 'Cuadra']],
+           ['Huecos sin señal', 'Huecos sin señal'], ['Cuadra', 'Cuadra'],
+           ['Horas pagables', 'Horas pagables']],
         modelo: 'Balance de maquinaria 24 h (encendido + apagado + sin señal)',
         criterio: [
           { Concepto: 'Fuente', Detalle: fuente === 'hunter' ? 'Hunter 360' : 'Zonar' },
           { Concepto: 'Día', Detalle: dia },
           { Concepto: 'Umbral sin señal', Detalle: `${umbral} s` },
           { Concepto: 'Regla', Detalle: 'Encendido + Apagado + Sin señal = tiempo transcurrido del día (24 h en un día pasado).' },
-          { Concepto: 'Coberturas', Detalle: 'La cobertura del balance incluye hipótesis de apagado; la columna sin hipótesis las excluye. El resumen oficial son estados agregados por día, no ubicaciones ni tiempos por geocerca.' },
+           { Concepto: 'Coberturas', Detalle: 'La cobertura del balance incluye hipótesis de apagado; la columna sin hipótesis las excluye. El resumen oficial son estados agregados por día, no ubicaciones ni tiempos por geocerca.' },
+           { Concepto: 'Pago', Detalle: 'Las horas pagables provienen exclusivamente de un parte de campo aprobado por un administrador distinto del presentador. Este archivo no es una liquidación.' },
         ],
       });
     } catch (e) {
@@ -108,8 +130,8 @@ export default function BalanceMaquinaria({ empresaId }) {
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="text-lg font-bold text-slate-900">Balance de maquinaria · 24 horas</h2>
-        <p className="mt-1 text-sm text-slate-600">Balance diagnóstico: encendido + apagado + sin señal = tiempo transcurrido del día. Que cuadre 24 h no demuestra 24 h trabajadas.</p>
-        {fuente === 'zonar' && <p className="mt-1 text-xs text-slate-600">Para sustentar pagos usa las horas del resumen oficial Zonar del día cerrado, no el «Encendido» derivado de este balance. El cierre diario no demuestra por sí solo actividad en un campo ni continuidad GPS. La cobertura del balance incluye hipótesis; se muestra también sin hipótesis.</p>}
+         <p className="mt-1 text-sm text-slate-600">Balance diagnóstico: encendido + apagado + sin señal = tiempo transcurrido del día. Que cuadre 24 h no demuestra 24 h trabajadas. Horas pagables: pendientes de un parte de campo validado por otro responsable.</p>
+         {fuente === 'zonar' && <p className="mt-1 text-xs text-slate-600">Contrasta el parte con el resumen oficial Zonar del día cerrado, no con el «Encendido» derivado de este balance. El cierre diario no demuestra por sí solo actividad en un campo ni continuidad GPS. La cobertura del balance incluye hipótesis; se muestra también sin hipótesis.</p>}
         {fuente === 'hunter' && <p className="mt-1 text-xs text-amber-700">Hunter 360 aún no está homologado contra su reporte oficial: este balance no certifica horas pagables.</p>}
       </div>
       <button type="button" onClick={descargarExcel} disabled={!filas.length} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700 px-3 py-2 text-sm font-semibold text-forest disabled:opacity-40">
@@ -119,13 +141,13 @@ export default function BalanceMaquinaria({ empresaId }) {
 
     <div className="flex flex-wrap items-end gap-3 text-sm">
       <label className="font-semibold text-slate-700">Fuente
-        <select value={fuente} onChange={(e) => setFuente(e.target.value)} className="mt-1 block rounded-lg border border-slate-300 px-3 py-2 font-normal">
+         <select value={fuente} onChange={(e) => { setFuente(e.target.value); invalidar(); }} className="mt-1 block rounded-lg border border-slate-300 px-3 py-2 font-normal">
           <option value="zonar">Zonar</option>
           <option value="hunter">Hunter 360</option>
         </select>
       </label>
-      <label className="font-semibold text-slate-700">Día<input type="date" max={hoyLima()} value={dia} onChange={(e) => setDia(e.target.value)} className="mt-1 block rounded-lg border border-slate-300 px-3 py-2 font-normal" /></label>
-      <label className="font-semibold text-slate-700">Umbral sin señal (s)<input type="number" min={60} max={3600} value={umbral} onChange={(e) => setUmbral(e.target.value)} className="mt-1 block w-32 rounded-lg border border-slate-300 px-3 py-2 font-normal" /></label>
+       <label className="font-semibold text-slate-700">Día<input type="date" max={hoyLima()} value={dia} onChange={(e) => { setDia(e.target.value); invalidar(); }} className="mt-1 block rounded-lg border border-slate-300 px-3 py-2 font-normal" /></label>
+       <label className="font-semibold text-slate-700">Umbral sin señal (s)<input type="number" min={60} max={3600} value={umbral} onChange={(e) => { setUmbral(e.target.value); invalidar(); }} className="mt-1 block w-32 rounded-lg border border-slate-300 px-3 py-2 font-normal" /></label>
       <button type="button" onClick={ejecutar} disabled={estado === 'cargando' || !dia} className="rounded-lg bg-emerald-800 px-3 py-2 font-semibold text-white disabled:opacity-40">
         {estado === 'cargando' ? <Loader2 size={15} className="inline animate-spin" /> : <Scale size={15} className="inline" />} Calcular balance
       </button>
