@@ -55,6 +55,27 @@ estacionada el resto del día; según Carlos, apagada puede emitir señal cada
 2–5 horas. No se debe interpretar el tiempo entre esas señales como trabajo,
 ni un hueco sin puntos como una visita o una detención confirmada.
 
+## Auditoría en vivo del 03/12/2026 (no validación independiente)
+
+Se ejecutó en Pomalca `Auditoría de cálculo GPS vs Zonar` sobre las 44
+unidades: 41 tienen cierre y puntos calculables, 3 no tienen cierre. **38/41**
+presentan una diferencia agregada de distribución de estados ≤5 % del día
+(la mitad de la suma de las tres diferencias absolutas, dividida entre
+86 399 s); **3/41** la superan: `BPH-816` 6,2 %, `BPI-733` 5,3 % y
+`M8E-889` 19,3 %. **8/41** superan 50 % al menos en un estado si se divide
+su diferencia por el tiempo *oficial de ese estado*. Son denominadores
+distintos: por ejemplo una diferencia de 4 min en un Idle oficial de 2 min
+produce >100 % aunque represente <1 % del día.
+
+**21/41** presentan <50 % del día entre puntos separados por ≤10 minutos.
+Que `7081-FK` difiera solo 0,3 % del día pese a tener apenas 20,7 % de
+tramos cortos **no prueba** continuidad: el cálculo prolonga estados durante
+23 huecos. `CAT0140` y `T8F-909` coinciden en 24 h de Stop con 0 % de
+tramos cortos: sería engañoso describirlo como medición equivalente a
+Zonar. El caso más discordante (`M8E-889`) tiene 65,2 % de tramos cortos,
+19 huecos y 19,3 % de discrepancia diaria. No se ha reemplazado el
+clasificador por una variante entrenada en estos mismos días.
+
 ## Reproducir la comparación
 
 Con credenciales configuradas **fuera del repositorio** y acceso de solo

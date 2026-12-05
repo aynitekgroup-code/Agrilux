@@ -76,6 +76,9 @@ export default function ZonarComparacionEstados({ empresaId, vehicles = [] }) {
 
   const conOficial = filas.filter((f) => f?.oficialDisponible).length;
   const conCalculo = filas.filter((f) => f?.calculado).length;
+  const comparables = filas.filter((f) => f?.errorDelDiaPct != null);
+  const dentro5 = comparables.filter((f) => f.errorDelDiaPct <= 5).length;
+  const coberturaBaja = comparables.filter((f) => f.cobertura.coberturaPct < 50).length;
   const mayores50 = filas.filter((f) => CAMPOS.some(([k]) => (f?.estados?.[k]?.diferenciaPct ?? 0) > 50)).length;
   return <section className="space-y-3 rounded-xl border border-amber-200 bg-white p-4">
     <h2 className="text-lg font-bold text-slate-900">Auditoría Zonar · oficial frente a cálculo GPS</h2>
@@ -99,6 +102,10 @@ export default function ZonarComparacionEstados({ empresaId, vehicles = [] }) {
     {estado === 'listo' && <>
       <p role="status" className="text-xs font-semibold text-slate-700">
         {filas.length} unidad(es) · {conOficial} con cierre Zonar · {conCalculo} con cálculo GPS · {mayores50} con diferencia superior al 50 % en al menos un estado.
+      </p>
+      <p className="text-xs font-semibold text-slate-700">
+        Diferencia agregada del día ≤5 %: {dentro5}/{comparables.length} comparables. Cobertura de tramos cortos &lt;50 %: {coberturaBaja}/{comparables.length}.
+        El error agregado y el porcentaje de cada estado tienen denominadores diferentes; una diferencia pequeña en minutos puede superar 50 % si ese estado duró poco.
       </p>
       <p className="text-xs text-amber-800"><AlertTriangle size={13} className="inline" /> La cobertura es tiempo entre puntos separados como máximo 10 minutos, no una prueba de estado continuo. La diferencia porcentual de cada estado usa las horas oficiales como denominador; si el oficial es 0 se muestra «—».</p>
       <div className="max-h-[70vh] overflow-auto rounded-lg border">

@@ -53,9 +53,11 @@ function isoPeru(ms) {
  * @param {string} evento
  * @returns {'drive'|'idle'|'stop'|null}
  */
-export function estadoDeEvento(evento) {
+export function estadoDeEvento(evento, variante = 'actual') {
   const texto = normalizar(evento);
   if (!texto) return null;
+  if (variante === 'alerta-idle' && texto.includes('inmovilidad')) return 'idle';
+  if (variante === 'panico-neutral' && texto.includes('panico')) return null;
   const regla = REGLAS_ESTADO.find(([clave]) => texto.includes(clave));
   return regla ? regla[1] : null;
 }
@@ -65,7 +67,7 @@ export function estadoDeEvento(evento) {
  * @param {Array<{fecha: string, evento?: string}>} filas
  * @returns {Array<{t: number, e: 'drive'|'idle'|'stop'}>} ordenado por tiempo
  */
-export function serieEstados(filas) {
+export function serieEstados(filas, variante = 'actual') {
   const orden = (filas || [])
     .map((f) => ({ t: Date.parse(f?.fecha), evento: f?.evento }))
     .filter((f) => Number.isFinite(f.t))
@@ -74,7 +76,7 @@ export function serieEstados(filas) {
   let actual = 'stop';
   let previo = null;
   for (const p of orden) {
-    const nuevo = estadoDeEvento(p.evento);
+    const nuevo = estadoDeEvento(p.evento, variante);
     if (nuevo) actual = nuevo;
     if (p.t !== previo) {
       serie.push({ t: p.t, e: actual });
@@ -96,7 +98,7 @@ export function serieEstados(filas) {
  *            puntos: number, primera: string|null, ultima: string|null}|null}
  *          null si el día no tiene al menos dos puntos
  */
-export function horasEstadoDesdePuntos(filas, dia) {
+export function horasEstadoDesdePuntos(filas, dia, variante = 'actual') {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dia || ''))) return null;
   const inicio = Date.parse(`${dia}T00:00:00-05:00`);
   if (!Number.isFinite(inicio)) return null;
@@ -107,7 +109,7 @@ export function horasEstadoDesdePuntos(filas, dia) {
     const t = Date.parse(f?.fecha);
     return Number.isFinite(t) && t >= inicio && t <= fin;
   });
-  const serie = serieEstados(delDia);
+  const serie = serieEstados(delDia, variante);
   if (serie.length < 2) return null;
 
   const acumulado = { stop: 0, idle: 0, drive: 0 };

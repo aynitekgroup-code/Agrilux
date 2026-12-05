@@ -109,6 +109,26 @@ test('los puntos fuera del día no cambian el resultado', () => {
   assert.equal(conVecino.total, 86399);
 });
 
+test('las variantes solo cambian las reglas pedidas y dejan el actual intacto', () => {
+  assert.equal(estadoDeEvento('Alerta de Inmovilidad', 'alerta-idle'), 'idle');
+  assert.equal(estadoDeEvento('Botón de pánico', 'panico-neutral'), null);
+  assert.equal(estadoDeEvento('Inmóvil - Detenido', 'panico-neutral'), 'idle');
+  // La variante por defecto sigue siendo la de siempre.
+  assert.equal(estadoDeEvento('Alerta de Inmovilidad'), 'stop');
+  assert.equal(estadoDeEvento('Botón de pánico'), 'stop');
+  const puntos = [
+    p('06:00:00', 'Estacionado'),
+    p('07:00:00', 'Alerta de Inmovilidad'),
+    p('08:00:00', 'Conduciendo'),
+  ];
+  const actual = horasEstadoDesdePuntos(puntos, DIA);
+  const alertaIdle = horasEstadoDesdePuntos(puntos, DIA, 'alerta-idle');
+  assert.equal(actual.idle, 0);
+  assert.equal(alertaIdle.idle, 3600); // 07:00–08:00 ahora es Idle
+  assert.equal(alertaIdle.total, 86399);
+  assert.deepEqual(serieEstados(puntos, 'alerta-idle').map((s) => s.e), ['stop', 'idle', 'drive']);
+});
+
 test('serieEstados devuelve un instante por segundo con el estado final', () => {
   const serie = serieEstados([
     p('06:00:00', 'Estacionado'),
