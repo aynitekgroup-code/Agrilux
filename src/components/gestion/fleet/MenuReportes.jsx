@@ -15,6 +15,7 @@ export const GRUPOS = [
     ['zonar-kilometros', 'Kilómetros diarios por unidad · Zonar'],
     ['zonar-actividad', 'Reporte de actividad'],
     ['zonar-eventos', 'Eventos resumidos (Stop / Idle / Drive)'],
+    ['zonar-comparacion', 'Auditoría de cálculo GPS vs Zonar'],
     ['zonar-status', 'Status de maquinaria'],
     ['zonar-sin-reportar', 'Unidades sin reportar'],
     ['zonar-geocercas', 'Estado por geocerca'],

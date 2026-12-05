@@ -72,6 +72,13 @@ parte de este procedimiento y no se debe repetir por defecto.
 
 ## Pendiente para homologación
 
+- `Reportes → Zonar → Auditoría de cálculo GPS vs Zonar` compara por
+  unidad/día los tres cierres con el cálculo actual, su diferencia absoluta
+  y porcentual y la fracción del día entre puntos separados por ≤10 minutos.
+  En días con huecos, el cálculo local **prolonga** un estado y supone Stop
+  en los bordes; esos segundos se muestran como «no respaldados» y pueden
+  explicar errores enormes. El comparador es una auditoría, no un ajuste que
+  elige retrospectivamente la cifra más cercana.
 - Obtener la **clasificación por punto/intervalo** que Zonar usa realmente
   para Stop/Idle/Drive, o una regla confirmada por el proveedor. La cadena
   `evento` de `GetUnitsHistory` no basta para reproducir exactamente el cierre.

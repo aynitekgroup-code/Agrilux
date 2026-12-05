@@ -22,6 +22,7 @@ import HunterActividad from '../../components/gestion/fleet/HunterActividad';
 import HunterVelocidades from '../../components/gestion/fleet/HunterVelocidades';
 import ZonarVelocidades from '../../components/gestion/fleet/ZonarVelocidades';
 import BalanceMaquinaria from '../../components/gestion/fleet/BalanceMaquinaria';
+import ZonarComparacionEstados from '../../components/gestion/fleet/ZonarComparacionEstados';
 import PartesMaquinaria from '../../components/gestion/fleet/PartesMaquinaria';
 import FleetKilometrosDiarios from '../../components/gestion/fleet/FleetKilometrosDiarios';
 import MenuReportes, { GRUPOS } from '../../components/gestion/fleet/MenuReportes';
@@ -547,14 +548,17 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
             fuente={fuentePosiciones === 'real' ? 'real' : 'demo'}
           />
           </div>}
-          {reporteActivo === 'zonar-eventos' && <div id="zonar-eventos" className="scroll-mt-24">
+           {reporteActivo === 'zonar-eventos' && <div id="zonar-eventos" className="scroll-mt-24">
           <FleetEventsSummary
             empresaId={empresa_activa_id}
             periodo={conDatosReales ? panel.periodo : null}
             vehicles={vehiclesFuente}
             fuente={fuentePosiciones === 'real' ? 'real' : 'demo'}
           />
-          </div>}
+           </div>}
+           {reporteActivo === 'zonar-comparacion' && <div id="zonar-comparacion" className="scroll-mt-24">
+             <ZonarComparacionEstados empresaId={empresa_activa_id} vehicles={vehiclesFuente} />
+           </div>}
           {reporteActivo === 'zonar-status' && <div id="zonar-status" className="scroll-mt-24">
           <FleetUnitStatus
             empresaId={empresa_activa_id}
