@@ -28,8 +28,18 @@ test('Hunter usa solo el resumen agrupado, no el resumen distinto de puntos sin 
 });
 test('Hunter: descarta paradas agrupadas, duplicados y datos inválidos', () => {
   const r = prepararRecorrido(captura([punto, punto, { ...punto, id: '2', stopNum: 1 }, { ...punto, id: '3', velocidad: 'parado' }]));
-  assert.deepEqual(r.descartes, { paradas_agrupadas: 1, invalidos: 1, duplicados: 1 });
+  assert.deepEqual(r.descartes, { paradas_agrupadas: 1, invalidos: 0, duplicados: 1 });
+  assert.equal(r.puntos.length, 2);
+  assert.equal(r.puntos[1].velocidad_kmh, null);
+});
+test('Hunter conserva coordenadas y hora cuando no llegan ID ni velocidad, sin atribuirlos al proveedor', () => {
+  const r = prepararRecorrido(captura([{ ...punto, id: null, velocidad: null }]));
   assert.equal(r.puntos.length, 1);
+  assert.equal(r.puntos[0].id_proveedor, null);
+  assert.equal(r.puntos[0].id_derivado, true);
+  assert.match(r.puntos[0].punto_id, /^local:/);
+  assert.equal(r.puntos[0].velocidad_kmh, null);
+  assert.equal(r.puntos[0].latitud, -6.773954);
 });
 test('Hunter: rechaza fechas inválidas y conserva ignición desconocida', () => {
   const r = prepararRecorrido(captura([{ ...punto, ignicion: '' }, { ...punto, id: '2', fecha: '2026-02-30' }]));

@@ -16,10 +16,14 @@ export function prepararRecorrido(captura, claveFuente = () => null) {
     // interpretar una parada agrupada como un punto de telemetría adicional.
     if (p.stopNum || p.parado_desde || p.parado_hasta) { descartes.paradas_agrupadas++; continue; }
     const velocidad = String(p.velocidad ?? '').trim();
+    // Una velocidad ausente o descriptiva NO invalida la coordenada observada:
+    // sirve para ubicar el equipo, pero no para clasificar movimiento.
+    const velocidadKmh = /^\d+(?:[.,]\d+)?$/.test(velocidad)
+      ? Number(velocidad.replace(',', '.')) : null;
     const lat = Number(p.latitud), lon = Number(p.longitud);
     const fecha = String(p.fecha || ''), hora = String(p.hora || '');
-    if (!p.id || !/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !/^\d{2}:\d{2}:\d{2}$/.test(hora)
-      || !/^\d+(?:\.\d+)?$/.test(velocidad) || p.latitud == null || p.longitud == null
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !/^\d{2}:\d{2}:\d{2}$/.test(hora)
+      || p.latitud == null || p.longitud == null
       || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180
       || (lat === 0 && lon === 0)) { descartes.invalidos++; continue; }
     const instante = `${fecha}T${hora}-05:00`;
@@ -27,15 +31,19 @@ export function prepararRecorrido(captura, claveFuente = () => null) {
     // Comprobar calendario, no aceptar fechas que JS normaliza silenciosamente.
     const peru = Number.isFinite(ms) ? new Date(ms - 5 * 3600000).toISOString().slice(0, 19) : '';
     if (peru !== `${fecha}T${hora}` || ms < inicio || ms > fin) { descartes.invalidos++; continue; }
-    const id = String(p.id);
+    // Algunos fixes carecen de ID en la respuesta del portal. La clave local
+    // se deriva de hora y coordenadas; NO se presenta como ID de Hunter.
+    const idProveedor = p.id == null || String(p.id).trim() === '' ? null : String(p.id);
+    const id = idProveedor || `local:${fecha}T${hora}:${lat.toFixed(5)}:${lon.toFixed(5)}`;
     if (ids.has(id)) { descartes.duplicados++; continue; }
     ids.add(id);
     const ignicion = String(p.ignicion ?? '').trim();
     puntos.push({
       fuente: 'hunter360', equipo_id: String(captura.equipo), punto_id: id,
+      id_proveedor: idProveedor, id_derivado: !idProveedor,
       clave_fuente: claveFuente(String(captura.equipo), id),
       unidad: String(p.nombre_vehiculo || '').trim(), fecha: instante,
-      latitud: lat, longitud: lon, velocidad_kmh: Number(velocidad),
+      latitud: lat, longitud: lon, velocidad_kmh: velocidadKmh,
       ignicion: ignicion === '1' ? true : ignicion === '0' ? false : null,
       evento: String(p.name_tipo_dato_gps || '').trim() || null,
       direccion: String(p.domicilio || '').trim() || null,

@@ -1,4 +1,6 @@
 import { supabase } from './supabase';
+import { prepararRecorrido } from '../../agentes/hunter/parse-core.mjs';
+import { unirPosicionesHunter } from './hunterUbicaciones';
 
 /**
  * Adaptador de datos de Hunter para el mapa de flota (`FleetMap` con
@@ -13,10 +15,11 @@ export const UMBRAL_LATIDO_HUNTER_MIN = 15;
 /** Estado del marcador con las mismas etiquetas que Zonar (fleetTokens). */
 export function estadoVehiculoHunter({ ignicion, velocidad_kmh, ultima_fecha, ahora = Date.now() } = {}) {
   const ms = ultima_fecha ? Date.parse(ultima_fecha) : NaN;
-  const reciente = Number.isFinite(ms) && (ahora - ms) <= UMBRAL_LATIDO_HUNTER_MIN * 60000;
+  const reciente = Number.isFinite(ms) && ms <= ahora + 60000
+    && (ahora - ms) <= UMBRAL_LATIDO_HUNTER_MIN * 60000;
   if (!reciente) return 'offline';
   if (ignicion === false) return 'fuera_servicio';
-  const velocidad = Number(velocidad_kmh);
+  const velocidad = velocidad_kmh == null ? NaN : Number(velocidad_kmh);
   if (!Number.isFinite(velocidad)) return 'detenido';
   return velocidad > 5 ? 'en_ruta' : 'detenido';
 }
@@ -101,33 +104,40 @@ export async function cargarRecorridoHunter(empresaId, { equipo, desde, hasta })
   const ini = Date.parse(desde);
   const fin = Date.parse(hasta);
   if (!Number.isFinite(ini) || !Number.isFinite(fin) || fin <= ini) return [];
-  const { data: guardadas } = await supabase
-    .from('agrotrack_hunter_posiciones')
-    .select('equipo_id,fecha,latitud,longitud,velocidad_kmh,direccion')
-    .eq('empresa_id', empresaId)
-    .eq('equipo_id', String(equipo))
-    .gte('fecha', desde)
-    .lte('fecha', hasta)
-    .order('fecha', { ascending: true })
-    .limit(5000);
-  if (guardadas && guardadas.length >= 2) return guardadas.map(puntoDesdeFila);
-  // Sin histórico suficiente (día anterior a la activación del muestreo o
-  // portal caído): se pide el día al agente y se filtra a la ventana.
-  const dias = [...new Set([desde.slice(0, 10), hasta.slice(0, 10)])];
+  const guardadas = [];
+  for (let offset = 0; offset < 50000; offset += 500) {
+    const { data, error } = await supabase.from('agrotrack_hunter_posiciones')
+      .select('punto_id,fecha,latitud,longitud,velocidad_kmh,direccion')
+      .eq('empresa_id', empresaId).eq('equipo_id', String(equipo))
+      .gte('fecha', desde).lte('fecha', hasta)
+      .order('fecha').order('punto_id').range(offset, offset + 499);
+    if (error) throw new Error('No se pudo leer el histórico Hunter.');
+    guardadas.push(...(data || []));
+    if ((data || []).length < 500) break;
+    if (offset + 500 >= 50000) throw new Error('El recorrido Hunter excede el límite seguro; acorta el rango.');
+  }
+  // Las fechas de la ventana se convierten explícitamente a días de Perú;
+  // slice(0,10) sobre ISO UTC escogía a veces el día equivocado.
+  const diaPeru = (ms) => new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date(ms));
+  const dias = [];
+  for (let d = Date.parse(`${diaPeru(ini)}T00:00:00-05:00`);
+    d <= fin && dias.length < 31; d += 86400000) dias.push(diaPeru(d));
+  if (dias.length === 31 && Date.parse(`${dias[30]}T23:59:59-05:00`) < fin) {
+    throw new Error('El recorrido Hunter excede 31 días; acorta el rango.');
+  }
   const puntos = [];
   for (const dia of dias) {
     const { data, error } = await supabase.functions.invoke('hunter-recorrido', { body: { equipo: String(equipo), dia, soloPuntos: true } });
     if (error) continue;
-    for (const p of data?.recorrido?.data || []) {
-      const ms = Date.parse(`${p.fecha}T${p.hora}-05:00`);
+    let recorrido;
+    try { recorrido = prepararRecorrido(data); } catch { continue; }
+    for (const p of recorrido.puntos) {
+      const ms = Date.parse(p.fecha);
       if (!Number.isFinite(ms) || ms < ini || ms > fin) continue;
-      if (p.latitud == null || p.longitud == null) continue;
-      puntos.push({
-        latitud: Number(p.latitud), longitud: Number(p.longitud), fecha: new Date(ms).toISOString(),
-        velocidad: Number(p.velocidad), evento: p.name_tipo_dato_gps || '',
-        direccion: p.domicilio || '', es_alerta: false,
-      });
+      puntos.push(p);
     }
   }
-  return puntos.sort((a, b) => Date.parse(a.fecha) - Date.parse(b.fecha));
+  return unirPosicionesHunter(puntos, guardadas);
 }

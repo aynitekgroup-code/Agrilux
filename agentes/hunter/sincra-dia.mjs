@@ -14,6 +14,20 @@ export function diaAnteriorLima(ahora = new Date()) {
   return new Date(Date.parse(`${hoy}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
 }
 
+/** Guarda una unidad completa sin superar el límite de 1000 de la RPC. */
+export async function guardarLotesHunter(sb, empresa, filas, tamano = 500) {
+  if (!Number.isInteger(tamano) || tamano < 1 || tamano > 1000) throw new Error('Tamaño de lote inválido.');
+  let guardadas = 0;
+  for (let i = 0; i < filas.length; i += tamano) {
+    const { data, error } = await sb.rpc('agrotrack_hunter_guardar_posiciones', {
+      p_empresa_id: empresa, p_unidades: filas.slice(i, i + tamano),
+    });
+    if (error) throw error;
+    guardadas += Number(data || 0);
+  }
+  return guardadas;
+}
+
 /**
  * Sincroniza el día indicado para un lote de unidades.
  * Devuelve { dia, unidades, offset, equipos, guardadas, fallos }.
@@ -45,9 +59,9 @@ export async function sincronizarDiaHunter(sb, empresa, usuario, password, dia, 
           direccion: p.direccion, grupo_id: p.clave_fuente || null,
         }));
         if (!filas.length) continue;
-        const { data, error: err } = await sb.rpc('agrotrack_hunter_guardar_posiciones', { p_empresa_id: empresa, p_unidades: filas });
-        if (err) throw err;
-        guardadas += Number(data || 0);
+        // La RPC rechaza lotes >1000. Un equipo puede superar 1900 puntos
+        // diarios: el lote completo fallaba y se perdía todo ese día.
+        guardadas += await guardarLotesHunter(sb, empresa, filas);
         equipos += 1;
       } catch {
         fallos.push(String(u.equipo_id));
