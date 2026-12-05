@@ -5,6 +5,25 @@ oficial de Zonar (`zonar_eventos_oficiales`). Una fila completa corresponde a
 un día cerrado en hora de Perú; sin fila oficial, muestra «Sin dato oficial».
 No se sustituyen esos valores por un cálculo local para facturación.
 
+## Verificación en producción del 03/12/2026
+
+Se consultó `zonar_eventos_oficiales` en la base de producción: **41 filas**
+del 03/12/2026, todas con `total_segundos = 86399`. La pantalla de
+«Eventos resumidos» de Pomalca mostró 44 unidades; la fila `1414-1K`
+mostró Stop `14:36:29`, Idle `06:34:05` y Drive `02:49:25`, coincidentes
+con la columna Zonar de la captura enviada por Carlos. También se cotejaron
+en la base `4305-CK`, `7081-FK`, `BPH-767`, `CAT0140`, `M2-1737` y
+`T8F-909`: los valores proceden del cierre oficial, no de geocercas.
+
+Las tres unidades sin cierre oficial importado son **`3855-CK`, `M6E-859`
+y `T7V-845`**; la captura original también las muestra como `#N/D`.
+La pantalla no debe convertirlas en Stop ni mostrarles una diferencia
+calculada. El aviso ahora desglosa las **41 filas oficiales y 3 sin cierre**:
+«1 de 1 día» por sí solo era equívoco. Esto verifica que **la antigua
+comparación amarilla/azul de >50 % ya no se presenta como réplica** en este
+reporte, no que el algoritmo derivado de GPS reproduzca los estados de
+Zonar ni que otras tablas de Agrilux coincidan automáticamente.
+
 ## Hallazgo del 2–3 de diciembre de 2026
 
 El importador había descartado eventos simultáneos del mismo punto GPS como

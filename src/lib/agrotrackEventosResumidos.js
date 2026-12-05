@@ -149,6 +149,13 @@ export function aplicarEventosOficiales(filas, oficiales, consulta) {
   return resultado;
 }
 
+/** Cobertura de filas visibles, distinta de la cantidad de días con algún cierre. */
+export function coberturaEventosOficiales(filas) {
+  const total = (filas || []).length;
+  const oficiales = (filas || []).filter((f) => f.origen === 'zonar-oficial').length;
+  return { oficiales, sinOficial: total - oficiales };
+}
+
 /** Totales del pie (la flota completa): sumas y porcentajes sobre la suma. */
 export function totalesEventosResumidos(filas) {
   const suma = (campo) => (filas || []).reduce((s, f) => s + Number(f[campo] || 0), 0);

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { interpretarResumenOficial } from '../agentes/zonar/src/resumenOficial.js';
-import { aplicarEventosOficiales, totalesEventosResumidos } from '../src/lib/agrotrackEventosResumidos.js';
+import { aplicarEventosOficiales, coberturaEventosOficiales, totalesEventosResumidos } from '../src/lib/agrotrackEventosResumidos.js';
 
 const html = (fila) => `<h1>Events Summary Report</h1><table>
   <tr><td>Unit: 4303-CK/SEGURIDAD</td><td>Total Stop</td></tr>
@@ -33,4 +33,13 @@ test('solo un día completo acepta el resumen oficial, sin reemplazo estimado', 
   assert.equal(parcial[0].stop, null);
   assert.equal(parcial[0].idle, null);
   assert.equal(totalesEventosResumidos(parcial).stop, null);
+});
+
+test('un día con cierre no implica cobertura de las 44 unidades', () => {
+  const filas = [
+    ...Array.from({ length: 41 }, (_, i) => ({ placa: `U${i}`, origen: 'zonar-oficial' })),
+    ...['3855-CK', 'M6E-859', 'T7V-845'].map((placa) => ({ placa, origen: 'sin-resumen-oficial', stop: null })),
+  ];
+  assert.deepEqual(coberturaEventosOficiales(filas), { oficiales: 41, sinOficial: 3 });
+  assert.equal(filas.filter((f) => f.stop === 0 && f.origen !== 'zonar-oficial').length, 0);
 });
