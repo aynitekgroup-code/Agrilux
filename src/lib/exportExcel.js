@@ -4,7 +4,7 @@
  */
 import * as XLSX from 'xlsx';
 import { etiquetaPeriodoReporte, formatearFechaHora, formatearFechaLarga, clasificarEstado } from './agrotrackFlota';
-import { calcularEventosResumidos, totalesEventosResumidos, formatearHMS } from './agrotrackEventosResumidos';
+import { calcularEventosResumidos, coberturaEventosOficiales, totalesEventosResumidos, formatearHMS } from './agrotrackEventosResumidos';
 import { STATUS_META } from '../components/gestion/fleet/fleetTokens';
 import { normalizarDivision } from './agrotrackDivisiones';
 import { codigoArea } from './agrotrackVisitasDia';
@@ -357,9 +357,10 @@ export function exportarEventosResumidosExcel(filas, { totalSegundos = null, ran
 
   // Totales al pie (la flota completa), igual que en la consola.
   const totales = totalesEventosResumidos(calculadas);
+  const cobertura = coberturaEventosOficiales(calculadas);
   datos.push({
     'Placa': 'TOTALES',
-    'Área': `${calculadas.length} unidad(es)`,
+    'Área': `${cobertura.oficiales} fila(s) oficial(es) · ${cobertura.sinOficial} sin cierre`,
     'Fecha': '',
     'Fuente': 'Solo filas oficiales',
     'Total Stop': totales.stop == null ? '' : formatearHMS(totales.stop),
@@ -383,6 +384,7 @@ export function exportarEventosResumidosExcel(filas, { totalSegundos = null, ran
     { Concepto: 'Rango', Detalle: rangoTexto || 'Todo el periodo cargado' },
     { Concepto: 'Unidad', Detalle: placa || 'Todas las unidades' },
     { Concepto: 'Fuente', Detalle: 'Zonar ReportViewer: reporte 4, un día completo por unidad. No se usa GPS ni geocercas de Agrilux.' },
+    { Concepto: 'Cobertura', Detalle: `${cobertura.oficiales} filas con cierre oficial y ${cobertura.sinOficial} sin cierre en las filas exportadas. Un día con cierre no implica que todas las unidades lo tengan.` },
     { Concepto: 'Total', Detalle: '23:59:59 por día completo en el reporte original. Los rangos parciales no se prorratean.' },
     { Concepto: 'Porcentajes', Detalle: 'Calculados sobre el total oficial de la misma fila; redondeo a un decimal.' },
     { Concepto: 'Horario', Detalle: 'Hora de Perú (UTC-5)' },
