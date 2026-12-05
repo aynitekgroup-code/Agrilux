@@ -99,7 +99,7 @@ const puntoDesdeFila = (f) => ({
 });
 
 /** Recorrido de un equipo en [desde, hasta]: histórico propio o agente Hunter. */
-export async function cargarRecorridoHunter(empresaId, { equipo, desde, hasta }) {
+export async function cargarRecorridoHunter(empresaId, { equipo, desde, hasta, avisar }) {
   if (!empresaId || !equipo || !desde || !hasta) return [];
   const ini = Date.parse(desde);
   const fin = Date.parse(hasta);
@@ -128,16 +128,22 @@ export async function cargarRecorridoHunter(empresaId, { equipo, desde, hasta })
     throw new Error('El recorrido Hunter excede 31 días; acorta el rango.');
   }
   const puntos = [];
+  const fallos = [];
   for (const dia of dias) {
     const { data, error } = await supabase.functions.invoke('hunter-recorrido', { body: { equipo: String(equipo), dia, soloPuntos: true } });
-    if (error) continue;
+    if (error) { fallos.push(dia); continue; }
     let recorrido;
-    try { recorrido = prepararRecorrido(data); } catch { continue; }
+    try { recorrido = prepararRecorrido(data); } catch { fallos.push(dia); continue; }
     for (const p of recorrido.puntos) {
       const ms = Date.parse(p.fecha);
       if (!Number.isFinite(ms) || ms < ini || ms > fin) continue;
       puntos.push(p);
     }
+  }
+  if (fallos.length) {
+    const mensaje = `Consulta incompleta en Hunter: ${fallos.join(', ')}.`;
+    if (!guardadas.length && !puntos.length) throw new Error(mensaje);
+    avisar?.(`${mensaje} Solo se muestran los puntos disponibles.`);
   }
   return unirPosicionesHunter(puntos, guardadas);
 }

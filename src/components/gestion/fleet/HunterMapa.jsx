@@ -10,6 +10,7 @@ import { leerVehiculosHunter } from '../../../lib/hunterMapaDatos';
  */
 export default function HunterMapa({ empresaId, userId = null, onSelect = null, selectedId = '', canImport = false, canDelete = false }) {
   const [vehicles, setVehicles] = useState([]);
+  const [equipoLocal, setEquipoLocal] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -32,8 +33,8 @@ export default function HunterMapa({ empresaId, userId = null, onSelect = null, 
       empresaId={empresaId}
       userId={userId}
       vehicles={vehicles}
-      selectedId={selectedId || undefined}
-      onSelect={onSelect || undefined}
+      selectedId={onSelect ? selectedId : equipoLocal}
+      onSelect={onSelect || setEquipoLocal}
       fuentePosiciones="real"
       periodo={null}
       proveedor="hunter"

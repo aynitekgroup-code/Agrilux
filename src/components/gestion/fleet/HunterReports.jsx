@@ -30,10 +30,14 @@ export function HunterDetalle({ empresaId, equipoInicial = '', diaInicial = '' }
     if (!empresaId) return undefined;
     let activo = true;
     (async () => {
-      const { data, error: e } = await supabase.from('agrotrack_hunter_estado_vivo').select('equipo_id,unidad').eq('empresa_id', empresaId).order('unidad').limit(1000);
+      const [{ data, error: e }, areas] = await Promise.all([
+        supabase.from('agrotrack_hunter_estado_vivo').select('equipo_id,unidad').eq('empresa_id', empresaId).order('unidad').limit(1000),
+        supabase.from('agrotrack_hunter_areas').select('equipo_id,area').eq('empresa_id', empresaId).limit(1000),
+      ]);
       if (!activo) return;
       if (e) { setErrorUnidades('No se pudo cargar la lista de equipos Hunter.'); return; }
-      setUnidades(data || []);
+      const areaPorEquipo = new Map((areas.data || []).map((a) => [a.equipo_id, a.area]));
+      setUnidades((data || []).map((u) => ({ ...u, area: areaPorEquipo.get(u.equipo_id) })));
       setEquipo((actual) => actual || (data || [])[0]?.equipo_id || '');
     })();
     return () => { activo = false; };
@@ -91,6 +95,7 @@ export function HunterDetalle({ empresaId, equipoInicial = '', diaInicial = '' }
     {error && <p role="alert" className="text-red-700">{error}</p>}
     {!resultado && !cargando && !error && <p className="text-sm text-slate-500">Selecciona una unidad y una fecha para consultar el reporte.</p>}
     {resultado && <>
+      <p>Unidad: {unidades.find((u) => String(u.equipo_id) === String(equipo))?.unidad || equipo} · Área: {unidades.find((u) => String(u.equipo_id) === String(equipo))?.area || 'Sin dato'}</p>
       <p className="text-sm">Equipo: {resultado.equipo_id} · {resultado.desde} a {resultado.hasta} · respuesta sin agrupar: {resultado.total_original} filas · {resultado.puntos.length} puntos ubicables · {resultado.descartes.invalidos} inválidos · {resultado.descartes.duplicados} duplicados{resultado.total_agrupado == null ? '' : ` · respuesta agrupada: ${resultado.total_agrupado} filas`} · {resultado.descartes.paradas_agrupadas} paradas agrupadas en la respuesta sin agrupar.</p>
       <p className="text-xs text-amber-800">Estos recuentos describen la respuesta recibida; no garantizan que el portal haya enviado todos los puntos que conserva Hunter.</p>
       <section aria-label="Resumen informado por Hunter" className="overflow-hidden rounded-lg border border-slate-300 text-sm">

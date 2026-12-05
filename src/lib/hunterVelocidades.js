@@ -23,10 +23,12 @@ export async function leerVelocidadesHunter(empresaId, {
   desde, hasta, equipo = '', umbral = UMBRAL_VELOCIDAD_DEFECTO, soloExcesos = false, onProgreso = () => {}, cancelado = () => false,
 } = {}) {
   if (!empresaId || !desde || !hasta) return { filas: [], errores: [] };
-  const [{ data: unidades, error }, geocercas] = await Promise.all([
+  const [{ data: unidades, error }, geocercas, areas] = await Promise.all([
     supabase.from('agrotrack_hunter_estado_vivo').select('equipo_id,unidad').eq('empresa_id', empresaId).order('unidad').limit(1000),
     listarGeocercas(empresaId),
+    supabase.from('agrotrack_hunter_areas').select('equipo_id,area').eq('empresa_id', empresaId).limit(1000),
   ]);
+  const areaPorEquipo = new Map((areas.data || []).map((a) => [a.equipo_id, a.area]));
   if (error) throw new Error('No se pudo cargar el padrón Hunter.');
   const lista = (unidades || []).filter((u) => !equipo || String(u.equipo_id) === String(equipo));
   const validas = (geocercas || []).filter((g) => ['Polygon', 'MultiPolygon'].includes(g.geometria?.type));
@@ -65,6 +67,7 @@ export async function leerVelocidadesHunter(empresaId, {
         const puntoMax = maximo == null ? null : puntos.find((p) => p.velocidad === maximo);
         filas.push({
           equipo_id: unidad.equipo_id,
+          area: areaPorEquipo.get(unidad.equipo_id) || 'Sin dato',
           placa: unidad.equipo_id,
           unidad: unidad.unidad || unidad.equipo_id,
           dia,

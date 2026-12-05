@@ -1222,7 +1222,9 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
   /** Carga UNA página (ventana del plan) de la fuente que corresponda. */
   const cargarPaginaRuta = useCallback(async (id, pagina) => {
     if (esHunter) {
-      const puntos = await cargarRecorridoHunter(empresaId, { equipo: id, desde: pagina.desde, hasta: pagina.hasta });
+      const puntos = await cargarRecorridoHunter(empresaId, { equipo: id, desde: pagina.desde, hasta: pagina.hasta, avisar: (aviso) => {
+        if (id === activePlacaRef.current) setRutaError(aviso);
+      } });
       return { puntos, muestreada: false };
     }
     return cargarPaginaRecorrido(empresaId, { placa: id, pagina });

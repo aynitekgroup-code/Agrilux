@@ -65,7 +65,7 @@ export default function HunterVelocidades({ empresaId, onVerMapa = null }) {
     try {
       const { exportarTablaExcel } = await import('../../../lib/exportExcelReportes');
       const planas = filas.map((f) => ({
-        Unidad: f.unidad, Identificador: f.equipo_id, Fecha: f.dia,
+        Unidad: f.unidad, Área: f.area, Identificador: f.equipo_id, Fecha: f.dia,
         'Velocidad máxima (km/h)': f.velocidad_max == null ? 'Sin dato' : numero(f.velocidad_max, 1),
         'Promedio en movimiento (km/h)': f.velocidad_promedio_movimiento == null ? 'Sin dato' : numero(f.velocidad_promedio_movimiento, 1),
         'Eventos de exceso': f.eventos,
@@ -73,7 +73,7 @@ export default function HunterVelocidades({ empresaId, onVerMapa = null }) {
         'Geocerca del máximo': f.geocerca_max || 'Sin dato',
       }));
       exportarTablaExcel('Agrilux_Velocidades_Hunter', planas, {
-        columnas: [['Unidad', 'Unidad'], ['Identificador', 'Identificador'], ['Fecha', 'Fecha'],
+        columnas: [['Unidad', 'Unidad'], ['Área', 'Área'], ['Identificador', 'Identificador'], ['Fecha', 'Fecha'],
           ['Velocidad máxima (km/h)', 'Velocidad máxima (km/h)'], ['Promedio en movimiento (km/h)', 'Promedio en movimiento (km/h)'],
           ['Eventos de exceso', 'Eventos de exceso'], ['Tiempo sobre el umbral', 'Tiempo sobre el umbral'], ['Geocerca del máximo', 'Geocerca del máximo']],
         modelo: 'Reporte de velocidades · Hunter 360',
@@ -139,7 +139,7 @@ export default function HunterVelocidades({ empresaId, onVerMapa = null }) {
         </thead>
         <tbody>{filas.map((f) => <React.Fragment key={`${f.equipo_id}-${f.dia}`}>
           <tr className="border-b border-slate-100 hover:bg-emerald-50/50">
-            <td className="px-3 py-2 font-semibold text-slate-900">{f.unidad}</td>
+              <td className="px-3 py-2 font-semibold text-slate-900">{f.unidad}<small className="block">Área: {f.area}</small></td>
             <td className="px-3 py-2 tabular-nums">{f.velocidad_max == null ? 'Sin dato' : `${numero(f.velocidad_max, 1)} km/h`}</td>
             <td className="px-3 py-2 tabular-nums">{f.velocidad_promedio_movimiento == null ? 'Sin dato' : `${numero(f.velocidad_promedio_movimiento, 1)} km/h`}</td>
             <td className="px-3 py-2 tabular-nums">{f.eventos}</td>
