@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { incorporarCoberturaOficial } from './balanceCobertura';
 
 /**
  * Balance de maquinaria para pagos: 24 h = ENCENDIDO + APAGADO + SIN SEÑAL.
@@ -42,5 +43,16 @@ export async function leerBalanceMaquinaria(empresaId, {
   else params.p_placa = equipo || null;
   const { data, error } = await supabase.rpc(fn, params);
   if (error) throw new Error(`No se pudo calcular el balance de maquinaria (${fuente}).`);
-  return (data || []).map(balanceDesdeFila);
+  const filas = (data || []).map(balanceDesdeFila);
+  if (fuente !== 'zonar') return filas;
+  // Importación independiente de GPS: no completar ni distribuir huecos.
+  let consulta = supabase.from('zonar_eventos_oficiales')
+    .select('placa,dia,stop_segundos,idle_segundos,drive_segundos,total_segundos,sincronizado_en')
+    .eq('empresa_id', empresaId).eq('dia', dia).order('placa').limit(1000);
+  if (equipo) consulta = consulta.eq('placa', equipo);
+  const { data: oficiales, error: oficialError } = await consulta;
+  if (oficialError || oficiales?.length >= 1000) {
+    return incorporarCoberturaOficial(filas, [], dia).map((f) => ({ ...f, aviso_oficial: 'Resumen oficial no disponible o incompleto.' }));
+  }
+  return incorporarCoberturaOficial(filas, oficiales || [], dia);
 }

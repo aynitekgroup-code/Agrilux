@@ -31,19 +31,23 @@ export function clasificarPosiciones(proveedor = [], existentes = []) {
     vistos.add(firma);
     const candidatas = porInstante.get(t) || [];
     if (!candidatas.length) {
-      const anterior = nuevosPorInstante.get(t);
-      if (anterior) {
-        if (anterior === firma) continue;
-        if (anterior !== 'dudosa') {
-          const previa = resultado.faltantes.findIndex((p) => Date.parse(p.fecha) === t);
-          if (previa >= 0) resultado.dudosas.push(...resultado.faltantes.splice(previa, 1));
-        }
-        resultado.dudosas.push(fila);
-        nuevosPorInstante.set(t, 'dudosa');
+      // Instante ausente en Agrilux: la marca es insertable. Zonar emite
+      // VARIOS eventos en el mismo segundo con las mismas coordenadas
+      // ("Conduciendo + Entrada a Geocerca + Salida de Geocerca"); cada uno
+      // tiene su propio source_key, así que todos se insertan. Antes esta
+      // segunda marca marcaba el instante como "dudoso" y se perdían.
+      const coords = `${Number(fila.latitud).toFixed(5)},${Number(fila.longitud).toFixed(5)}`;
+      const enCola = nuevosPorInstante.get(t);
+      if (enCola) {
+        if (enCola.firmas.has(firma)) continue;
+        // Mismo segundo con coordenadas distintas: no es el mismo fix GPS y
+        // no se inserta automáticamente (queda para revisión manual).
+        if (enCola.coords !== coords) { resultado.dudosas.push(fila); continue; }
+        enCola.firmas.add(firma);
       } else {
-        nuevosPorInstante.set(t, firma);
-        resultado.faltantes.push(fila);
+        nuevosPorInstante.set(t, { firmas: new Set([firma]), coords });
       }
+      resultado.faltantes.push(fila);
       continue;
     }
     const iguales = candidatas.filter((p) =>
@@ -52,8 +56,20 @@ export function clasificarPosiciones(proveedor = [], existentes = []) {
       && p.latitud != null && p.longitud != null
       && Math.abs(Number(p.latitud) - Number(fila.latitud)) <= 0.00001
       && Math.abs(Number(p.longitud) - Number(fila.longitud)) <= 0.00001);
-    if (iguales.length === 1) resultado.coincidentes += 1;
-    else resultado.dudosas.push(fila);
+    if (iguales.length) { resultado.coincidentes += 1; continue; }
+    // El instante existe en Agrilux pero con OTRO evento y las MISMAS
+    // coordenadas: es el mismo fix GPS con un evento que a Agrilux le falta
+    // ("Conduciendo" guardado, "Entrada a Geocerca" en Zonar). Como el
+    // source_key incluye el evento, insertarlo no duplica la fila.
+    const mismoFix = candidatas.filter((p) =>
+      String(p.placa || '').trim().toUpperCase() === String(fila.placa).trim().toUpperCase()
+      && p.latitud != null && p.longitud != null
+      && Math.abs(Number(p.latitud) - Number(fila.latitud)) <= 0.00001
+      && Math.abs(Number(p.longitud) - Number(fila.longitud)) <= 0.00001);
+    if (mismoFix.length) { resultado.faltantes.push(fila); continue; }
+    // Mismo segundo con coordenadas distintas: no se puede afirmar que sea el
+    // mismo punto, así que no se inserta automáticamente.
+    resultado.dudosas.push(fila);
   }
   return resultado;
 }

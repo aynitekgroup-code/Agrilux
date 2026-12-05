@@ -12,17 +12,47 @@ test('conciliación no confunde coincidencias, diferencias y ausencia', () => {
     punto, { ...punto, evento: 'Conduciendo' },
     { ...punto, fecha: '2026-12-03T11:00:00-05:00' }, { ...punto, latitud: null },
   ], [{ ...punto, latitud: -6.500001 }]);
-  assert.deepEqual(resultado, { recibidas: 4, coincidentes: 1, sinCoincidencia: 1, dudosas: 1, invalidas: 1 });
+  // "Conduciendo" está en el mismo instante y con las mismas coordenadas que
+  // la fila guardada: es el mismo fix GPS con un evento que falta, se inserta.
+  assert.deepEqual(resultado, { recibidas: 4, coincidentes: 1, sinCoincidencia: 2, dudosas: 0, invalidas: 1 });
 });
 
-test('dos posibles coincidencias permanecen dudosas', () => {
-  assert.equal(conciliarPosiciones([punto], [punto, punto]).dudosas, 1);
+test('la marca ya está representada aunque Agrilux tenga filas repetidas', () => {
+  // Mismo instante ya cargado (dos filas idénticas): no se inserta nada y no
+  // se reporta como dudoso: el punto del proveedor ya existe.
+  assert.deepEqual(conciliarPosiciones([punto], [punto, punto]),
+    { recibidas: 1, coincidentes: 1, sinCoincidencia: 0, dudosas: 0, invalidas: 0 });
 });
 
-test('marcas diferentes en el mismo instante no se insertan automáticamente', () => {
+test('marcas en el mismo instante con coordenadas distintas no se insertan solas', () => {
   const r = clasificarPosiciones([punto, { ...punto, latitud: -6.4 }], []);
-  assert.equal(r.faltantes.length, 0);
-  assert.equal(r.dudosas.length, 2);
+  assert.equal(r.faltantes.length, 1);
+  assert.equal(r.dudosas.length, 1);
+});
+
+test('varios eventos de Zonar en el mismo instante con las mismas coordenadas se insertan', () => {
+  // Caso real de BPH-767: Zonar emite "Conduciendo + Entrada a Geocerca +
+  // Salida de Geocerca" en el mismo segundo. Antes la segunda marca dejaba el
+  // instante "dudoso" y los tres eventos se perdían (244 filas/día).
+  const r = clasificarPosiciones([
+    punto,
+    { ...punto, evento: 'Conduciendo' },
+    { ...punto, evento: 'Entrada a Geocerca' },
+    { ...punto, evento: 'Salida de Geocerca' },
+  ], []);
+  assert.equal(r.faltantes.length, 4);
+  assert.equal(r.dudosas.length, 0);
+  assert.equal(r.coincidentes, 0);
+});
+
+test('el evento que falta en un fix ya guardado se inserta y el existente no se duplica', () => {
+  const r = clasificarPosiciones([
+    { ...punto, evento: 'Conduciendo' },
+    { ...punto, evento: 'Entrada a Geocerca' },
+  ], [{ ...punto, evento: 'Conduciendo' }]);
+  assert.equal(r.coincidentes, 1);
+  assert.equal(r.faltantes.length, 1); // "Entrada a Geocerca" (mismo fix, source_key distinto)
+  assert.equal(r.dudosas.length, 0);
 });
 
 test('hueco con velocidad alta se diagnostica sin atribuir geocerca ni tiempo', () => {

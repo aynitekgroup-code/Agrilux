@@ -65,12 +65,20 @@ export default function BalanceMaquinaria({ empresaId }) {
         Unidad: f.unidad, Identificador: f.placa,
         Encendido: fmt(f.encendido_seg), Apagado: fmt(f.apagado_seg), 'Sin señal': fmt(f.sin_senal_seg),
         Total: fmt(f.total_seg), 'Cobertura (%)': f.cobertura_pct,
+        'Cobertura sin hipótesis (%)': f.cobertura_observada_pct ?? '',
+        'Resumen oficial': f.resumen_oficial ? 'Día completo · no prueba cobertura GPS' : 'Sin dato oficial',
+        'Encendido oficial': f.resumen_oficial ? fmt(f.resumen_oficial.encendido_seg) : '',
+        'Apagado oficial': f.resumen_oficial ? fmt(f.resumen_oficial.apagado_seg) : '',
+        'Apagado hipotético incluido': fmt(f.apagado_hipotesis_seg || 0),
         'Huecos sin señal': f.huecos.length,
         Cuadra: f.cuadra ? 'Sí' : 'No',
       }));
       exportarTablaExcel(`Agrilux_Balance_Maquinaria_${fuente}`, planas, {
         columnas: [['Unidad', 'Unidad'], ['Identificador', 'Identificador'], ['Encendido', 'Encendido'],
           ['Apagado', 'Apagado'], ['Sin señal', 'Sin señal'], ['Total', 'Total'], ['Cobertura (%)', 'Cobertura (%)'],
+          ['Cobertura sin hipótesis (%)', 'Cobertura sin hipótesis (%)'],
+          ['Resumen oficial', 'Resumen oficial'], ['Encendido oficial', 'Encendido oficial'],
+          ['Apagado oficial', 'Apagado oficial'], ['Apagado hipotético incluido', 'Apagado hipotético incluido'],
           ['Huecos sin señal', 'Huecos sin señal'], ['Cuadra', 'Cuadra']],
         modelo: 'Balance de maquinaria 24 h (encendido + apagado + sin señal)',
         criterio: [
@@ -78,6 +86,7 @@ export default function BalanceMaquinaria({ empresaId }) {
           { Concepto: 'Día', Detalle: dia },
           { Concepto: 'Umbral sin señal', Detalle: `${umbral} s` },
           { Concepto: 'Regla', Detalle: 'Encendido + Apagado + Sin señal = tiempo transcurrido del día (24 h en un día pasado).' },
+          { Concepto: 'Coberturas', Detalle: 'La cobertura del balance incluye hipótesis de apagado; la columna sin hipótesis las excluye. El resumen oficial son estados agregados por día, no ubicaciones ni tiempos por geocerca.' },
         ],
       });
     } catch (e) {
@@ -90,8 +99,10 @@ export default function BalanceMaquinaria({ empresaId }) {
   return <section className="space-y-4 rounded-xl border border-emerald-200 bg-white p-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 className="text-lg font-bold text-slate-900">Balance de maquinaria · 24 horas <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs text-emerald-800">PAGOS</span></h2>
-        <p className="mt-1 text-sm text-slate-600">Encendido + apagado + sin señal = tiempo transcurrido del día. Sin prorrateo: lo no clasificado es «sin señal».</p>
+        <h2 className="text-lg font-bold text-slate-900">Balance de maquinaria · 24 horas</h2>
+        <p className="mt-1 text-sm text-slate-600">Balance diagnóstico: encendido + apagado + sin señal = tiempo transcurrido del día. Que cuadre 24 h no demuestra 24 h trabajadas.</p>
+        {fuente === 'zonar' && <p className="mt-1 text-xs text-slate-600">Para sustentar pagos usa las horas del resumen oficial Zonar del día cerrado, no el «Encendido» derivado de este balance. El cierre diario no demuestra por sí solo actividad en un campo ni continuidad GPS. La cobertura del balance incluye hipótesis; se muestra también sin hipótesis.</p>}
+        {fuente === 'hunter' && <p className="mt-1 text-xs text-amber-700">Hunter 360 aún no está homologado contra su reporte oficial: este balance no certifica horas pagables.</p>}
       </div>
       <button type="button" onClick={descargarExcel} disabled={!filas.length} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700 px-3 py-2 text-sm font-semibold text-forest disabled:opacity-40">
         <FileSpreadsheet size={15} /> Descargar Excel
@@ -121,7 +132,7 @@ export default function BalanceMaquinaria({ empresaId }) {
       <div className="overflow-auto rounded-lg border border-slate-200">
         <table className="w-full min-w-[820px] text-left text-xs">
           <thead className="sticky top-0 bg-emerald-50 text-[11px] uppercase tracking-wide text-emerald-900">
-            <tr>{['Unidad', 'Encendido', 'Apagado', 'Sin señal', 'Total', 'Cobertura', 'Huecos'].map((h) => <th key={h} className="border-b px-3 py-2">{h}</th>)}</tr>
+            <tr>{['Unidad', 'Encendido', 'Apagado', 'Sin clasificar por GPS', 'Total', 'Cobertura del balance', 'Huecos', ...(fuente === 'zonar' ? ['Resumen oficial Zonar'] : [])].map((h) => <th key={h} className="border-b px-3 py-2">{h}</th>)}</tr>
           </thead>
           <tbody>{filas.map((f) => <React.Fragment key={f.placa}>
             <tr className="border-b border-slate-100 hover:bg-emerald-50/50">
@@ -130,13 +141,16 @@ export default function BalanceMaquinaria({ empresaId }) {
               <td className="px-3 py-2 tabular-nums text-rose-700">{fmt(f.apagado_seg)}{f.apagado_hipotesis_seg > 0 ? <span className="block text-[10px] text-blue-700">Incluye {fmt(f.apagado_hipotesis_seg)} hipotético</span> : null}</td>
               <td className="px-3 py-2 tabular-nums text-amber-700">{fmt(f.sin_senal_seg)}</td>
               <td className="px-3 py-2 tabular-nums font-semibold">{fmt(f.total_seg)}</td>
-              <td className="px-3 py-2 tabular-nums">{f.cobertura_pct} %</td>
+              <td className="px-3 py-2 tabular-nums">{f.cobertura_pct} %{fuente === 'zonar' && <span className="block text-[10px] text-slate-500">Sin hipótesis: {f.cobertura_observada_pct ?? '—'} %</span>}</td>
               <td className="px-3 py-2">
                 <span className="inline-flex items-center gap-1 text-slate-500"><Clock size={11} /> {f.huecos.length}</span>
                 {f.huecos.length ? <button type="button" onClick={() => setAbierto(abierto === f.placa ? '' : f.placa)} className="ml-2 underline">Ver</button> : null}
               </td>
+              {fuente === 'zonar' && <td className="px-3 py-2 whitespace-nowrap">
+                {f.resumen_oficial ? <><span className="font-semibold text-emerald-700">Día completo disponible</span><span className="block">Encendido {fmt(f.resumen_oficial.encendido_seg)}</span><span className="block">Apagado {fmt(f.resumen_oficial.apagado_seg)}</span><span className="block text-[10px] text-slate-500">No prueba continuidad GPS</span></> : <span className="text-amber-700">{f.aviso_oficial || 'Sin dato oficial'}</span>}
+              </td>}
             </tr>
-            {abierto === f.placa ? <tr><td colSpan={7} className="bg-slate-50 px-3 py-2">
+            {abierto === f.placa ? <tr><td colSpan={fuente === 'zonar' ? 8 : 7} className="bg-slate-50 px-3 py-2">
               <table className="w-full text-left text-[11px]">
                 <thead><tr>{['Desde', 'Hasta', 'Duración'].map((h) => <th key={h} className="px-2 py-1">{h}</th>)}</tr></thead>
                 <tbody>{f.huecos.map((h, i) => <tr key={`${h.desde}-${i}`} className="border-t">
