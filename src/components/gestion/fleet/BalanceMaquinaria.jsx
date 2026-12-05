@@ -18,13 +18,14 @@ export default function BalanceMaquinaria({ empresaId }) {
   const [estado, setEstado] = useState('inactivo');
   const [filas, setFilas] = useState([]);
   const [error, setError] = useState('');
+  const [avisoSincronizacion, setAvisoSincronizacion] = useState('');
   const [exportError, setExportError] = useState('');
   const [abierto, setAbierto] = useState('');
   const [balance, setBalance] = useState(null);
 
   const ejecutar = async () => {
     if (!empresaId || !dia) return;
-    setEstado('cargando'); setError(''); setFilas([]);
+    setEstado('cargando'); setError(''); setAvisoSincronizacion(''); setFilas([]);
     try {
       // Hunter: primero se completa el día con el recorrido real (30 s por
       // punto, incluidos los bufferizados); el histórico de 2 min es solo respaldo.
@@ -32,11 +33,18 @@ export default function BalanceMaquinaria({ empresaId }) {
         const { supabase } = await import('../../../lib/supabase');
         // Por lotes de 25 unidades: cada punto del día pesa y el runtime tiene
         // poca memoria. Se completa el día antes de calcular el balance.
+        let completos = 0;
+        let fallos = 0;
         for (let offset = 0; offset < 300; offset += 25) {
           // eslint-disable-next-line no-await-in-loop
-          const { data } = await supabase.functions.invoke('hunter-sincra-dia', { body: { dia, offset, limite: 25 } });
-          if (!data || !data.unidades || data.unidades < 25) break;
+          const { data, error: fallo } = await supabase.functions.invoke('hunter-sincra-dia', { body: { dia, offset, limite: 25 } });
+          if (fallo || !data?.ok) throw new Error('No se pudo completar la sincronización Hunter. El balance no acredita cobertura completa.');
+          completos += Number(data.unidades || 0);
+          fallos += Number(data.fallos || 0);
+          if (!data.unidades || data.unidades < 25) break;
         }
+        if (fallos) setAvisoSincronizacion(`${fallos} equipos Hunter fallaron durante la sincronización. Este balance puede estar incompleto.`);
+        if (!completos) setAvisoSincronizacion('Hunter no devolvió equipos sincronizados; el balance puede estar incompleto.');
       }
       const resultado = await leerBalanceMaquinaria(empresaId, {
         fuente, dia, umbral: Number(umbral) || UMBRAL_SIN_SENAL_DEFECTO,
@@ -124,6 +132,7 @@ export default function BalanceMaquinaria({ empresaId }) {
     </div>
 
     {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+    {avisoSincronizacion ? <p role="alert" className="text-sm text-amber-800">{avisoSincronizacion}</p> : null}
     {exportError ? <p role="alert" className="text-sm text-red-700">{exportError}</p> : null}
     {noCuadra.length ? <p role="status" className="text-xs text-amber-800"><AlertTriangle size={12} className="inline" /> {noCuadra.length} unidades no cuadran exactamente 24 h; revisa el umbral.</p> : null}
 

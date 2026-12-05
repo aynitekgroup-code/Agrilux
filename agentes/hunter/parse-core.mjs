@@ -61,7 +61,10 @@ export function prepararRecorrido(captura, claveFuente = () => null) {
     direccion_inicio: v.addr_start ?? null, direccion_fin: v.addr_end ?? null,
   })) : [];
   return { fuente: 'hunter360', equipo_id: String(captura.equipo), desde: captura.desde || null,
-    hasta: captura.hasta || null, total_original: r.data.length, descartes, puntos,
+    hasta: captura.hasta || null,
+    total_original: captura.recorrido.data.length,
+    total_agrupado: Array.isArray(captura.agrupado?.data) ? captura.agrupado.data.length : null,
+    descartes, puntos,
     viajes, viajes_disponibles: Array.isArray(r.data_trips), resumen_agrupado_disponible: !!captura.agrupado,
     resumen_hunter: { distancia: resumen.distance ?? null, distancia_recta: null,
       velocidad_maxima: resumen.maximum_speed ?? null, velocidad_promedio: resumen.average_speed ?? null,

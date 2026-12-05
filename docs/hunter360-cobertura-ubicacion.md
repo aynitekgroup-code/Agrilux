@@ -19,10 +19,22 @@ proveedor no demuestra que se recibieron todos sus puntos GPS.
   aproximadamente 1900 puntos perdía el lote completo.
 - La última posición no se anuncia como reciente si su reloj está más de un
   minuto en el futuro.
+- El informe por unidad informa por separado filas de recorrido sin agrupar,
+  puntos ubicables y filas del resumen agrupado; el recuento de este último
+  antes se mostraba como si fuera el recuento bruto. Las hipótesis de apagado
+  ahora comienzan desactivadas en el informe diario.
+- `hunter-recupera-dia` tenía duplicado `diaAnteriorLima` (fallo de
+  compilación). La versión corregida procesa un lote de 1–10 equipos por
+  invocación. `scripts/cron-hunter-recupera-6h30.sql` programa offsets de 5
+  equipos a intervalos de un minuto; debe ejecutarse solo después de
+  desplegar la función y reemplazar el secreto en un editor seguro.
 
-La corrección de lotes requiere **desplegar de nuevo** la Edge Function
-`hunter-sincra-dia`; subir solo el frontend a Vercel no la activa. No se
-desplegó en esta sesión porque el CLI devolvió «Invalid access token».
+La corrección de lotes requiere **desplegar de nuevo** las Edge Functions
+`hunter-sincra-dia`, `hunter-recupera-dia` y `hunter-recorrido` (importan
+los módulos compartidos); subir solo el frontend a Vercel no las actualiza.
+El CLI devuelve «Invalid access token» y las funciones no se han desplegado.
+No ejecutar el nuevo cron con la función anterior: aceptaría un único lote
+por ejecución pero no los parámetros de `offset` y `limite`.
 Repetir pruebas con datos reales después de autorizar el CLI.
 
 ## Lo que falta para decir «absolutamente toda la información»

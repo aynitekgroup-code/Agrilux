@@ -25,6 +25,8 @@ test('Hunter usa solo el resumen agrupado, no el resumen distinto de puntos sin 
   assert.equal(r.resumen_agrupado_disponible, true);
   assert.equal(r.resumen_hunter.distancia, '10.91 km');
   assert.equal(r.resumen_hunter.detenido, '23h 6m 37s');
+  assert.equal(r.total_original, 1);
+  assert.equal(r.total_agrupado, 0);
 });
 test('Hunter: descarta paradas agrupadas, duplicados y datos inválidos', () => {
   const r = prepararRecorrido(captura([punto, punto, { ...punto, id: '2', stopNum: 1 }, { ...punto, id: '3', velocidad: 'parado' }]));

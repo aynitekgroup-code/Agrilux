@@ -21,7 +21,9 @@ export default function HunterTablaDiaria({ empresaId }) {
   const [cargando, setCargando] = useState(false);
   const [intento, setIntento] = useState(0);
   const [detalle, setDetalle] = useState(false);
-  const [aproximar, setAproximar] = useState(true);
+  // Pomalca usa estos informes para pagos: nunca activar una hipótesis de
+  // apagado por defecto. El usuario puede verla explícitamente para revisión.
+  const [aproximar, setAproximar] = useState(false);
   const [equipoDetalle, setEquipoDetalle] = useState('');
   const [horaInicio, setHoraInicio] = useState('00:00');
   const [horaFin, setHoraFin] = useState('23:59');
