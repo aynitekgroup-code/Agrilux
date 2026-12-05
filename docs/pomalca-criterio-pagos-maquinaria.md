@@ -17,7 +17,7 @@ de contraste; no aprueban automáticamente un pago.
    Las diferencias frente al proveedor se investigan, no se corrigen
    silenciosamente ni se saldan con reglas inventadas.
 
-## Flujo por implementar antes de liquidar en Agrilux
+## Flujo de aprobación
 
 - Registro de parte por personal autorizado: máquina, fuente e ID original,
   fecha y turno en Perú, área, actividad, horas declaradas, responsable y
@@ -40,9 +40,15 @@ presentador**, bloqueo de turnos solapados no rechazados y auditoría de cada de
 No concede escritura directa a usuarios. El criterio de roles fue confirmado
 con el solicitante.
 
+La pantalla `Otros → Partes de campo` permite presentar, consultar y revisar
+partes y exportar **solo aprobados** con sus segundos exactos, identificador
+de parte y aprobador. No ejecuta pagos. Si la tabla no existe muestra
+«Los partes aún no están habilitados» y no ofrece formularios activos. El
+control de permisos en producción es la RPC/RLS, no el botón de la web.
+
 **No se ha aplicado ni probado aún en la base de producción:** el CLI
-Supabase rechaza el token actual. No habilitar formularios ni exportación de
-pagos hasta ejecutar una prueba transaccional de inserción, aprobación,
-rechazo, solapamiento y RLS con dos usuarios de Pomalca. Las pantallas
-actuales de balance y geocercas siguen siendo **diagnósticos** y no
-liquidaciones.
+Supabase rechaza el token actual. Antes de usar partes para pagos, el
+administrador debe aplicar y probar la migración con cuentas separadas; ver
+`docs/pomalca-despliegue-pendiente.md`. El balance y las geocercas siguen
+siendo **diagnósticos**. No existe enmienda de aprobados ni carga segura
+de adjuntos; para corregir un aprobado se requiere un flujo adicional.

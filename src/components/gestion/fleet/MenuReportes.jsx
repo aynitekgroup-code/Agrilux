@@ -22,6 +22,7 @@ export const GRUPOS = [
   ] },
   { nombre: 'Otros', opciones: [
     ['balance-maquinaria', 'Balance de maquinaria · 24 h'],
+    ['partes-maquinaria', 'Partes de campo · horas aprobadas'],
     ['reportes-vigia', 'Vigía de flota'],
     ['reportes-catalogo', 'Reportes del catálogo'],
   ] },

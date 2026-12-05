@@ -211,10 +211,10 @@ export function exportarTablaDiaExcel(filas, { dia = '', rangoTexto = '', geocer
  * tabla muestre "Descargar Excel" y descargue un .xlsx de verdad.
  * @param {string} nombreBase  nombre del archivo (sin extensión)
  * @param {Array<Object>} filas  filas planas con las columnas visibles de la tabla
- * @param {{columnas: Array<[string, string]>, modelo?: string, criterio?: Array<object>}} opciones
+ * @param {{columnas: Array<[string, string]>, modelo?: string, fuente?: string, criterio?: Array<object>}} opciones
  *        columnas: [[clave, etiqueta], ...] alineadas a las de la tabla.
  */
-export function exportarTablaExcel(nombreBase, filas, { columnas, modelo = '', criterio = [] } = {}) {
+export function exportarTablaExcel(nombreBase, filas, { columnas, modelo = '', fuente = 'Agrilux · datos agregados en SQL (RPC) o filas visibles de la tabla', criterio = [] } = {}) {
   if (!filas?.length) throw new Error('No hay filas para exportar.');
   const wb = XLSX.utils.book_new();
   const datos = columnas.map(([, etiqueta]) => etiqueta);
@@ -225,7 +225,7 @@ export function exportarTablaExcel(nombreBase, filas, { columnas, modelo = '', c
   XLSX.utils.book_append_sheet(wb, ws, 'Reporte');
   agregarCriterio(wb, [
     { Concepto: 'Reporte', Detalle: modelo || nombreBase },
-    { Concepto: 'Fuente', Detalle: 'Agrilux · datos agregados en SQL (RPC) o filas visibles de la tabla' },
+    { Concepto: 'Fuente', Detalle: fuente },
     { Concepto: 'Horario', Detalle: 'Hora de Perú (UTC-5)' },
     { Concepto: 'Generado', Detalle: new Date().toLocaleString('es-PE') },
     ...criterio,
