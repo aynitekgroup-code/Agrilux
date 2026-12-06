@@ -1,4 +1,12 @@
 /** Convierte una captura de recorrido Hunter en registros de prueba. No escribe BD. */
+import { descodificarHtml } from './texto.mjs';
+
+/** Dirección del proveedor en texto limpio; Hunter la envía con entidades HTML. */
+const direccionDe = (valor) => {
+  const t = String(valor ?? '').trim();
+  return t ? descodificarHtml(t) : null;
+};
+
 export function prepararRecorrido(captura, claveFuente = () => null) {
   if (captura?.fuente !== 'hunter360' || !captura.equipo || !Array.isArray(captura.recorrido?.data)) {
     throw new Error('Captura Hunter inválida: faltan fuente, equipo o puntos del recorrido.');
@@ -46,7 +54,7 @@ export function prepararRecorrido(captura, claveFuente = () => null) {
       latitud: lat, longitud: lon, velocidad_kmh: velocidadKmh,
       ignicion: ignicion === '1' ? true : ignicion === '0' ? false : null,
       evento: String(p.name_tipo_dato_gps || '').trim() || null,
-      direccion: String(p.domicilio || '').trim() || null,
+      direccion: direccionDe(p.domicilio),
     });
   }
   puntos.sort((a, b) => Date.parse(a.fecha) - Date.parse(b.fecha) || a.punto_id.localeCompare(b.punto_id));
@@ -58,7 +66,7 @@ export function prepararRecorrido(captura, claveFuente = () => null) {
     tipo: v.type === 'stop' ? 'Parada' : v.type === 'trip' ? 'Viaje' : 'Desconocido',
     inicio: v.start ?? null, fin: v.end ?? null, duracion: v.time ?? null,
     distancia: v.distance ?? null, velocidad_maxima: v.max_speed ?? null,
-    direccion_inicio: v.addr_start ?? null, direccion_fin: v.addr_end ?? null,
+    direccion_inicio: direccionDe(v.addr_start), direccion_fin: direccionDe(v.addr_end),
   })) : [];
   return { fuente: 'hunter360', equipo_id: String(captura.equipo), desde: captura.desde || null,
     hasta: captura.hasta || null,

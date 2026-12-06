@@ -1,5 +1,7 @@
 // Normalización de la fotografía de /Moviles/getVehiculos. No inicia sesión ni
 // escribe en ninguna tabla: el identificador pertenece exclusivamente a Hunter.
+import { descodificarHtml } from './texto.mjs';
+
 function numero(valor) {
   if (valor == null || String(valor).trim() === '') return null;
   const n = Number(valor);
@@ -31,7 +33,7 @@ export function normalizarEstadoHunter(respuesta) {
       latitud: coordenadasValidas ? lat : null, longitud: coordenadasValidas ? lon : null,
       velocidad_kmh: velocidad != null && velocidad >= 0 ? velocidad : null,
       ignicion: ignicion === 'encendido' ? true : ignicion === 'apagado' ? false : null,
-      direccion: String(unidad.Address ?? '').trim() || null,
+      direccion: descodificarHtml(String(unidad.Address ?? '').trim()) || null,
       grupo_id: String(unidad.Grupo ?? '').trim() || null,
     };
   });
