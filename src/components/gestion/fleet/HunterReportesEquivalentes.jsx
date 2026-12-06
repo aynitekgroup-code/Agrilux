@@ -43,13 +43,18 @@ export default function HunterReportesEquivalentes({ empresaId, tipo }) {
     const inicio = tipo === 'kilometros' ? fechaAnterior(hasta, 6) : desde;
     setCargando(true); setError(''); setResultado(null);
     try {
-      const [resumenes, areas] = await Promise.all([
+      const [resumenes, areas, padron] = await Promise.all([
         leerResumenes(empresaId, inicio, hasta),
         supabase.from('agrotrack_hunter_areas').select('equipo_id,area').eq('empresa_id', empresaId).limit(1000),
+        tipo === 'kilometros'
+          ? supabase.from('agrotrack_hunter_estado_vivo').select('equipo_id,unidad').eq('empresa_id', empresaId).order('equipo_id').limit(1000)
+          : Promise.resolve({ data: [], error: null }),
       ]);
       if (areas.error) throw areas.error;
+      if (padron.error) throw padron.error;
+      if ((padron.data || []).length >= 1000) throw new Error('El padrón Hunter podría estar incompleto; no se generó la matriz.');
       const porArea = new Map((areas.data || []).map((a) => [String(a.equipo_id), a.area]));
-      setResultado({ resumenes, porArea, desde: inicio, hasta });
+      setResultado({ resumenes, porArea, unidades: padron.data || [], desde: inicio, hasta });
     } catch (e) { setError(e.message || 'No se pudo consultar Hunter.'); }
     finally { setCargando(false); }
   }
@@ -60,6 +65,10 @@ export default function HunterReportesEquivalentes({ empresaId, tipo }) {
   if (resultado && tipo === 'kilometros') {
     columnas = ['Unidad', 'Área', ...dias];
     const unidades = new Map();
+    for (const u of resultado.unidades) {
+      const id = String(u.equipo_id);
+      unidades.set(id, { nombre: u.unidad || id, dias: {} });
+    }
     for (const r of resultado.resumenes) {
       const id = String(r.equipo_id);
       if (!unidades.has(id)) unidades.set(id, { nombre: r.unidad || id, dias: {} });
@@ -71,7 +80,7 @@ export default function HunterReportesEquivalentes({ empresaId, tipo }) {
       const u = unidades.get(id);
       u.dias[d] = d in u.dias ? 'Duplicado: revisar' : texto(r.resumen?.distancia);
     }
-    filas = [...unidades.entries()].map(([id, u]) => [u.nombre, resultado.porArea.get(id) || '—', ...dias.map((d) => u.dias[d] || '—')]);
+    filas = [...unidades.entries()].sort((a, b) => a[1].nombre.localeCompare(b[1].nombre, 'es', { numeric: true })).map(([id, u]) => [u.nombre, resultado.porArea.get(id) || '—', ...dias.map((d) => u.dias[d] || '—')]);
   } else if (resultado) {
     filas = resultado.resumenes.map((r) => {
       const base = [r.unidad || r.equipo_id, resultado.porArea.get(String(r.equipo_id)) || '—', `${fecha(r.desde)} – ${fecha(r.hasta)}`];
