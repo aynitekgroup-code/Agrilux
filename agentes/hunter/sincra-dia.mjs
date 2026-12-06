@@ -41,11 +41,25 @@ export async function guardarResumenHunter(sb, empresa, unidad, recorrido) {
   return true;
 }
 
+/** Filtra solo cierres diarios ausentes; no detecta huecos dentro de un día. */
+export async function unidadesSinResumenHunter(sb, empresa, dia, unidades) {
+  if (!unidades.length) return [];
+  const { data, error } = await sb.from('agrotrack_hunter_reportes')
+    .select('equipo_id')
+    .eq('empresa_id', empresa)
+    .eq('desde', `${dia}T00:00:00-05:00`)
+    .eq('hasta', `${dia}T23:59:59-05:00`)
+    .in('equipo_id', unidades.map((u) => String(u.equipo_id)));
+  if (error) throw error;
+  const existentes = new Set((data || []).map((r) => String(r.equipo_id)));
+  return unidades.filter((u) => !existentes.has(String(u.equipo_id)));
+}
+
 /**
  * Sincroniza el día indicado para un lote de unidades.
  * Devuelve { dia, unidades, offset, equipos, guardadas, fallos }.
  */
-export async function sincronizarDiaHunter(sb, empresa, usuario, password, dia, { offset = 0, limite = 25, incluirResumen = false } = {}) {
+export async function sincronizarDiaHunter(sb, empresa, usuario, password, dia, { offset = 0, limite = 25, incluirResumen = false, soloResumenesFaltantes = false } = {}) {
   const { data: unidades, error } = await sb
     .from('agrotrack_hunter_estado_vivo')
     .select('equipo_id,unidad')
@@ -53,7 +67,12 @@ export async function sincronizarDiaHunter(sb, empresa, usuario, password, dia, 
     .order('equipo_id')
     .range(offset, offset + limite - 1);
   if (error) throw error;
-  const lista = unidades || [];
+  const seleccionadas = unidades || [];
+  const lista = soloResumenesFaltantes
+    ? await unidadesSinResumenHunter(sb, empresa, dia, seleccionadas)
+    : seleccionadas;
+  // No iniciar una sesión al proveedor si ya están todos los resúmenes.
+  if (!lista.length) return { dia, unidades: seleccionadas.length, offset, equipos: 0, guardadas: 0, fallos: 0, resumenes: 0, fallosResumen: 0, omitidas: seleccionadas.length };
   const cookies = await iniciarSesion(usuario, password);
   let siguiente = 0;
   let guardadas = 0;
@@ -92,5 +111,5 @@ export async function sincronizarDiaHunter(sb, empresa, usuario, password, dia, 
   }
   // 2 en paralelo: cada punto del día pesa y el runtime tiene poca memoria.
   await Promise.all([trabajador(), trabajador()]);
-  return { dia, unidades: lista.length, offset, equipos, guardadas, fallos: fallos.length, resumenes, fallosResumen };
+  return { dia, unidades: seleccionadas.length, offset, equipos, guardadas, fallos: fallos.length, resumenes, fallosResumen, omitidas: seleccionadas.length - lista.length };
 }

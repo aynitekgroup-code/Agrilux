@@ -29,7 +29,9 @@ Deno.serve(async (req) => {
     // Una invocación por lote pequeño: evita exceder la ventana de Edge
     // Functions. El programador debe ejecutar todos los offsets, confirmar
     // que no haya fallos y no declarar «flota completa» por un único 200.
-    const r = await sincronizarDiaHunter(sb, empresa, usuario, password, dia, { offset, limite, incluirResumen: true });
+    // Ahorra consultas: ya tener un resumen no acredita puntos completos.
+    // Los huecos de posiciones requieren auditoría y recuperación aparte.
+    const r = await sincronizarDiaHunter(sb, empresa, usuario, password, dia, { offset, limite, incluirResumen: true, soloResumenesFaltantes: true });
     return json({ ok: r.fallos === 0 && r.fallosResumen === 0, ...r }, r.fallos || r.fallosResumen ? 502 : 200);
   } catch {
     console.error('Hunter: fallo en la re-consulta diaria');
