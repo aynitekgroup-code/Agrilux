@@ -25,15 +25,38 @@ grant select on public.agrotrack_hunter_reportes to authenticated;
 
 -- El rango filtra resúmenes completos: no se recortan ni suman informes
 -- solapados, pues Hunter no proporciona datos para repartirlos fielmente.
-create or replace function public.agrotrack_hunter_actividad(
+--
+-- 06/12/2026: además del resumen se devuelve la ÚLTIMA posición guardada de
+-- esa misma ventana (agrotrack_hunter_posiciones) para las columnas «Última
+-- posición», «Última dirección» y «Estado» del reporte de actividad. Si no hay
+-- posiciones en el rango, esas columnas llegan en NULL y la interfaz muestra
+-- «—»: nunca se inventa una posición. PostgreSQL no permite cambiar el tipo de
+-- retorno con CREATE OR REPLACE, por eso se elimina la versión anterior.
+drop function if exists public.agrotrack_hunter_actividad(uuid, timestamptz, timestamptz, integer, integer);
+create function public.agrotrack_hunter_actividad(
   p_empresa_id uuid, p_desde timestamptz, p_hasta timestamptz,
   p_offset integer default 0, p_limite integer default 100
 )
-returns table(equipo_id text, unidad text, desde timestamptz, hasta timestamptz, resumen jsonb, actualizado_en timestamptz)
+returns table(
+  equipo_id text, unidad text, desde timestamptz, hasta timestamptz,
+  resumen jsonb, actualizado_en timestamptz,
+  ultima_posicion timestamptz, ultima_direccion text,
+  velocidad_ultima numeric, ignicion_ultima boolean
+)
 language sql stable security invoker set search_path = pg_catalog, public, pg_temp
 as $$
-  select r.equipo_id, r.unidad, r.desde, r.hasta, r.resumen, r.actualizado_en
+  select r.equipo_id, r.unidad, r.desde, r.hasta, r.resumen, r.actualizado_en,
+         u.fecha, u.direccion, u.velocidad_kmh, u.ignicion
   from public.agrotrack_hunter_reportes r
+  left join lateral (
+    select p.fecha, p.direccion, p.velocidad_kmh, p.ignicion
+    from public.agrotrack_hunter_posiciones p
+    where p.empresa_id = r.empresa_id
+      and p.equipo_id = r.equipo_id
+      and p.fecha >= r.desde and p.fecha <= r.hasta
+    order by p.fecha desc
+    limit 1
+  ) u on true
   where r.empresa_id = p_empresa_id
     and r.desde >= p_desde and r.hasta <= p_hasta
     and (select public.onboarding_es_miembro(p_empresa_id))
