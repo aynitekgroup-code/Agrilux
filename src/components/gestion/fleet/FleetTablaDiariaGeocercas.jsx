@@ -121,9 +121,12 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
   // El panel de flota llega después del primer render: mientras tanto, el
   // default de "ayer" no debe quedarse fijo si los datos terminan antes.
   const [fechaElegida, setFechaElegida] = useState(false);
+  const [consultaHunter, setConsultaHunter] = useState(null);
 
-  const desdeDia = String(desde || '').split('T')[0];
-  const hastaDia = String(hasta || '').split('T')[0];
+  const desdeConsulta = fuente === 'hunter' ? consultaHunter?.desde || '' : desde;
+  const hastaConsulta = fuente === 'hunter' ? consultaHunter?.hasta || '' : hasta;
+  const desdeDia = String(desdeConsulta || '').split('T')[0];
+  const hastaDia = String(hastaConsulta || '').split('T')[0];
 
   // Por defecto: AYER (la tabla de las 6:30 es del día anterior). Si los
   // datos cargados terminan antes, el último día con datos.
@@ -135,6 +138,12 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
     setDesde(`${dia}T00:00`);
     setHasta(`${dia}T23:59`);
   }, [periodo?.hasta, fechaElegida]);
+
+  // El componente Hunter se monta solo después de la solicitud explícita en
+  // Geocercas. Los cambios posteriores de fecha esperan al botón Actualizar.
+  useEffect(() => {
+    if (fuente === 'hunter' && !consultaHunter && desde && hasta) setConsultaHunter({ desde, hasta });
+  }, [fuente, consultaHunter, desde, hasta]);
 
   useEffect(() => {
     if (!empresaId) return;
@@ -206,7 +215,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
       setError(e?.message || 'No se pudo cargar la tabla de geocercas.');
       setEstado('error');
     }
-  }, [empresaId, desde, hasta, fuente]);
+  }, [empresaId, desdeConsulta, hastaConsulta, fuente]);
 
   useEffect(() => {
     if (!empresaId || !rangoValido) return undefined;
@@ -352,8 +361,8 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
           <div className="ml-auto flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setIntento((n) => n + 1)}
-              disabled={ocupado || !rangoValido}
+              onClick={() => { if (fuente === 'hunter') setConsultaHunter({ desde, hasta }); setIntento((n) => n + 1); }}
+              disabled={ocupado || !desde || !hasta || hasta < desde || diasEntre(String(desde).split('T')[0], String(hasta).split('T')[0]) >= MAX_DIAS || (fuente === 'hunter' && !rangoDiaCompleto(desde, hasta))}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:border-forest hover:text-forest disabled:opacity-40 transition-colors"
             >
               <RotateCw size={13} /> Actualizar
@@ -361,7 +370,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
             <button
               type="button"
               onClick={descargarExcel}
-              disabled={estado !== 'ok' || !respaldoCompleto}
+              disabled={estado !== 'ok' || !respaldoCompleto || (fuente === 'hunter' && (desde !== consultaHunter?.desde || hasta !== consultaHunter?.hasta))}
               className="inline-flex items-center gap-1.5 rounded-lg bg-forest px-2.5 py-1.5 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-40 transition-colors"
             >
               <FileSpreadsheet size={13} /> Descargar Excel (Data + Resumen)
@@ -432,6 +441,8 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
         {desdeDia && hastaDia && !rangoValido ? (
           <p className="text-[11px] text-amber-700">Elige un rango de máximo {MAX_DIAS} días con “Hasta” igual o posterior a “Desde”.</p>
         ) : null}
+        {fuente === 'hunter' && desde && hasta && !rangoDiaCompleto(desde, hasta) ? <p role="alert" className="text-xs text-amber-800">Hunter aún solo admite días completos en esta tabla: elige 00:00 a 23:59. No se mostrarán cifras del día completo como si correspondieran a un horario parcial.</p> : null}
+        {fuente === 'hunter' && consultaHunter && (desde !== consultaHunter.desde || hasta !== consultaHunter.hasta) ? <p role="status" className="text-xs text-amber-800">El rango cambió; pulsa Actualizar para solicitarlo. Los resultados visibles corresponden al rango anterior.</p> : null}
       </div>
 
       {estado === 'calculando' ? (
@@ -453,7 +464,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
       {estado === 'cargando' ? (
         <div className="p-8 flex flex-col items-center gap-2 text-slate-500">
           <Loader2 size={18} className="animate-spin" />
-          <p className="text-xs">Leyendo las visitas guardadas de todas las unidades…</p>
+          <p className="text-xs">{fuente === 'hunter' ? (progreso?.total ? `Consultando Hunter: ${progreso.hechas} de ${progreso.total} unidades/días${progreso.actual ? ` · ${progreso.actual}` : ''}. La consulta puede tardar; no corresponde a visitas guardadas.` : 'Preparando la consulta a Hunter…') : 'Leyendo las visitas guardadas de todas las unidades…'}</p>
         </div>
       ) : null}
 
@@ -474,7 +485,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
       {estado === 'vacio' ? (
         <div className="p-8 text-center">
           <p className="text-sm font-semibold text-slate-600">Sin visitas a geocercas</p>
-          <p className="text-xs text-slate-400 mt-1">Ninguna unidad entró a una geocerca entre {fechaHoraCorta(desde)} y {fechaHoraCorta(hasta)}.</p>
+          <p className="text-xs text-slate-400 mt-1">{fuente === 'hunter' ? 'No se obtuvieron visitas estimables con los datos disponibles. Esto no demuestra que ninguna unidad haya entrado.' : `Ninguna unidad entró a una geocerca entre ${fechaHoraCorta(desde)} y ${fechaHoraCorta(hasta)}.`}</p>
         </div>
       ) : null}
 
@@ -643,7 +654,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
             <Database size={10} /> Visitas guardadas por día en public.agrotrack_visitas_dia (respaldo de horas por máquina). Se calculan solas cada 10 min (pg_cron) y al terminar la descarga de Zonar.
           </span>
         ) : 'Aún no hay datos reales para esta empresa.'}
-        <span className="block mt-0.5">Cada día va de 00:00:00 a 23:59:59 hora de Perú; {fuente === 'hunter' ? 'el tramo entre dos reportes toma el estado del punto final, igual que Zonar.' : 'el tramo entre dos reportes toma el estado del punto donde empieza.'}</span>
+        <span className="block mt-0.5">Cada día va de 00:00:00 a 23:59:59 hora de Perú; {fuente === 'hunter' ? 'el tramo estimado entre dos reportes toma el estado del punto final; no acredita por sí solo la actividad real.' : 'el tramo entre dos reportes toma el estado del punto donde empieza.'}</span>
       </p>
     </div>
   );
