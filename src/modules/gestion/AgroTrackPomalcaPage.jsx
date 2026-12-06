@@ -17,7 +17,7 @@ import FleetMap from '../../components/gestion/fleet/FleetMap';
 import HunterMapa from '../../components/gestion/fleet/HunterMapa';
 import VehicleList from '../../components/gestion/fleet/VehicleList';
 import FleetReports from '../../components/gestion/fleet/FleetReports';
-import HunterReports from '../../components/gestion/fleet/HunterTablaDiaria';
+import { HunterDetalle } from '../../components/gestion/fleet/HunterReports';
 import HunterReportesEquivalentes from '../../components/gestion/fleet/HunterReportesEquivalentes';
 import HunterEstadoGeocerca from '../../components/gestion/fleet/HunterEstadoGeocerca';
 import HunterVelocidades from '../../components/gestion/fleet/HunterVelocidades';
@@ -95,8 +95,10 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
   const [destinoInterno, setDestinoInterno] = useState(null);
   const [proveedorReportes, setProveedorReportes] = useState('hunter');
   const [proveedorMapa, setProveedorMapa] = useState('zonar');
-  const [reporteActivo, setReporteActivo] = useState('hunter-reportes');
+  const [reporteActivo, setReporteActivo] = useState('hunter-kilometros');
   const [vistaGeocercas, setVistaGeocercas] = useState('diaria');
+  const [proveedorGeocercas, setProveedorGeocercas] = useState('zonar');
+  const [hunterGeocercasSolicitado, setHunterGeocercasSolicitado] = useState(false);
   const [selectedFleetModule, setSelectedFleetModule] = useState('flota');
   const [selectedVehicleId, setSelectedVehicleId] = useState(vehicles[0]?.id || '');
   const [readings, setReadings] = useState(mockFuelReadings);
@@ -332,7 +334,7 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
         pendingAlerts={pendientes}
         fuente={fuentePosiciones}
         modulos={{ reportes: GRUPOS, geocercas: [{ nombre: 'Geocercas', opciones: [['diaria', 'Tabla diaria de geocercas'], ['eventos', 'Entradas y salidas'], ['lotes', 'Tiempo en cada lote'], ['visitas', 'Visitas por geocerca'], ['catalogo', 'Catálogo de geocercas y rutas']] }] }}
-        onModuloChange={(seccion, id) => { if (seccion === 'reportes') abrirSeccionEn('reportes', id); else { setVistaGeocercas(id); setSection('geocercas'); } }}
+        onModuloChange={(seccion, id) => { if (seccion === 'reportes') abrirSeccionEn('reportes', id); else { setProveedorGeocercas('zonar'); setHunterGeocercasSolicitado(false); setVistaGeocercas(id); setSection('geocercas'); } }}
       />
 
       {section === 'consola' ? (
@@ -538,8 +540,6 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
           {reporteActivo === 'hunter-status' && <div id="hunter-status" className="scroll-mt-24"><HunterEstadoVivo empresaId={empresa_activa_id} /></div>}
           {reporteActivo === 'hunter-sin-reportar' && <div id="hunter-sin-reportar" className="scroll-mt-24"><HunterSinReportar empresaId={empresa_activa_id} /></div>}
           {reporteActivo === 'hunter-velocidades' && <div id="hunter-velocidades" className="scroll-mt-24"><HunterVelocidades empresaId={empresa_activa_id} /></div>}
-          {reporteActivo === 'hunter-reportes' && <div id="hunter-reportes" className="scroll-mt-24"><FleetTablaDiariaGeocercas empresaId={empresa_activa_id} fuente="hunter" vehicles={[]} /></div>}
-          {reporteActivo === 'hunter-detalle' && <div id="hunter-detalle" className="scroll-mt-24"><HunterReports empresaId={empresa_activa_id} /></div>}
           </div>}
           {proveedorReportes === 'zonar' && <div id="reportes-zonar" className="scroll-mt-4 space-y-4">
           {reporteActivo === 'zonar-kilometros' && <div id="zonar-kilometros" className="scroll-mt-24"><FleetKilometrosDiarios empresaId={empresa_activa_id} vehicles={vehiclesFuente} /></div>}
@@ -618,23 +618,29 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
         <div className="space-y-4">
           <SectionHeading
             title="Reportes de geocercas"
-            description="Consulta entradas, salidas y tiempo dentro de los lotes, según los datos disponibles de Zonar."
+            description="Consulta los reportes de geocercas según los datos disponibles de cada proveedor."
           />
+          <nav aria-label="Proveedor de geocercas" className="flex gap-2 rounded-xl border border-emerald-100 bg-white p-3 text-sm">
+            {[['zonar', 'Zonar'], ['hunter', 'Hunter 360']].map(([id, nombre]) => <button key={id} type="button" aria-pressed={proveedorGeocercas === id} onClick={() => { setProveedorGeocercas(id); setVistaGeocercas('diaria'); setHunterGeocercasSolicitado(false); }} className={`rounded-lg border border-emerald-300 px-3 py-2 font-semibold ${proveedorGeocercas === id ? 'bg-forest text-white' : 'text-emerald-800'}`}>{nombre}</button>)}
+          </nav>
           <label className="block rounded-xl border border-emerald-200 bg-white p-3 text-sm font-semibold text-forest">Elegir módulo de geocercas
-            <select value={vistaGeocercas} onChange={(e) => setVistaGeocercas(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-300 p-2 text-slate-800">
-              <option value="diaria">Tabla diaria de geocercas</option><option value="eventos">Entradas y salidas</option><option value="lotes">Tiempo en cada lote</option><option value="visitas">Visitas por geocerca</option><option value="catalogo">Catálogo de geocercas y rutas</option>
+            <select value={vistaGeocercas} onChange={(e) => { setVistaGeocercas(e.target.value); setHunterGeocercasSolicitado(false); }} className="mt-1 block w-full rounded-lg border border-slate-300 p-2 text-slate-800">
+              <option value="diaria">Tabla diaria de geocercas</option>{proveedorGeocercas === 'hunter' ? <option value="detalle">Detalle por unidad</option> : <><option value="eventos">Entradas y salidas</option><option value="lotes">Tiempo en cada lote</option><option value="visitas">Visitas por geocerca</option><option value="catalogo">Catálogo de geocercas y rutas</option></>}
             </select>
           </label>
+          {proveedorGeocercas === 'hunter' && !hunterGeocercasSolicitado && <div className="rounded-xl border bg-white p-4"><p className="mb-3 text-sm text-slate-600">La consulta a Hunter se ejecuta únicamente al solicitarla.</p><button type="button" onClick={() => setHunterGeocercasSolicitado(true)} className="rounded-lg bg-forest px-3 py-2 text-sm font-semibold text-white">Calcular reporte</button></div>}
           {/* 14/11/2026: todas las unidades juntas + tabla dinámica de las 6:30. */}
-          {vistaGeocercas === 'diaria' && <ErrorBoundary mensaje="No se pudo dibujar la tabla diaria de geocercas.">
+          {vistaGeocercas === 'diaria' && (proveedorGeocercas === 'zonar' || hunterGeocercasSolicitado) && <ErrorBoundary mensaje="No se pudo dibujar la tabla diaria de geocercas.">
             <FleetTablaDiariaGeocercas
+              key={proveedorGeocercas}
               empresaId={empresa_activa_id}
-              periodo={conDatosReales ? panel.periodo : null}
-              fuente={fuentePosiciones === 'real' ? 'real' : 'demo'}
-              vehicles={vehiclesFuente}
+              periodo={proveedorGeocercas === 'zonar' && conDatosReales ? panel.periodo : null}
+              fuente={proveedorGeocercas === 'hunter' ? 'hunter' : fuentePosiciones === 'real' ? 'real' : 'demo'}
+              vehicles={proveedorGeocercas === 'hunter' ? [] : vehiclesFuente}
             />
           </ErrorBoundary>}
-          {['eventos', 'lotes', 'visitas'].includes(vistaGeocercas) && <ErrorBoundary mensaje="No se pudo dibujar el reporte de geocercas. Prueba con otro rango o pulsa Reintentar.">
+          {proveedorGeocercas === 'hunter' && vistaGeocercas === 'detalle' && hunterGeocercasSolicitado && <ErrorBoundary mensaje="No se pudo mostrar el detalle Hunter."><HunterDetalle empresaId={empresa_activa_id} /></ErrorBoundary>}
+          {proveedorGeocercas === 'zonar' && ['eventos', 'lotes', 'visitas'].includes(vistaGeocercas) && <ErrorBoundary mensaje="No se pudo dibujar el reporte de geocercas. Prueba con otro rango o pulsa Reintentar.">
             <FleetGeofenceReports
               empresaId={empresa_activa_id}
               periodo={conDatosReales ? panel.periodo : null}
@@ -644,7 +650,7 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
             />
           </ErrorBoundary>}
           {/* El módulo "Geocercas y rutas" vive aquí, arriba del catálogo. */}
-          {vistaGeocercas === 'catalogo' && <><ModulesOverview modulos={['geocercas']} selectedId="geocercas" onSelect={() => {}} />
+          {proveedorGeocercas === 'zonar' && vistaGeocercas === 'catalogo' && <><ModulesOverview modulos={['geocercas']} selectedId="geocercas" onSelect={() => {}} />
           <ReportesPage
             empresaId={empresa_activa_id}
             periodo={conDatosReales ? panel.periodo : null}

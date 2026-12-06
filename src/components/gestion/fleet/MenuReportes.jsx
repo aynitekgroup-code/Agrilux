@@ -11,8 +11,6 @@ export const GRUPOS = [
     ['hunter-sin-reportar', 'Unidades sin reportar'],
     ['hunter-geocercas', 'Estado por geocerca'],
     ['hunter-velocidades', 'Velocidades · Hunter 360'],
-    ['hunter-reportes', 'Horas por geocerca · Hunter 360'],
-    ['hunter-detalle', 'Detalle por unidad · Hunter 360'],
   ] },
   { nombre: 'Zonar', opciones: [
     ['zonar-kilometros', 'Kilómetros diarios por unidad · Zonar'],
