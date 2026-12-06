@@ -28,11 +28,24 @@ export async function guardarLotesHunter(sb, empresa, filas, tamano = 500) {
   return guardadas;
 }
 
+/** Persiste únicamente el resumen agrupado entregado por Hunter. */
+export async function guardarResumenHunter(sb, empresa, unidad, recorrido) {
+  if (!recorrido.resumen_agrupado_disponible) throw new Error('Resumen agrupado Hunter no disponible.');
+  const resumen = recorrido.resumen_hunter;
+  if (!Object.values(resumen).some((valor) => valor != null && valor !== '')) return false;
+  const { error } = await sb.from('agrotrack_hunter_reportes').upsert({
+    empresa_id: empresa, equipo_id: String(unidad.equipo_id), unidad: unidad.unidad || null,
+    desde: recorrido.desde, hasta: recorrido.hasta, resumen, actualizado_en: new Date().toISOString(),
+  }, { onConflict: 'empresa_id,equipo_id,desde,hasta' });
+  if (error) throw error;
+  return true;
+}
+
 /**
  * Sincroniza el día indicado para un lote de unidades.
  * Devuelve { dia, unidades, offset, equipos, guardadas, fallos }.
  */
-export async function sincronizarDiaHunter(sb, empresa, usuario, password, dia, { offset = 0, limite = 25 } = {}) {
+export async function sincronizarDiaHunter(sb, empresa, usuario, password, dia, { offset = 0, limite = 25, incluirResumen = false } = {}) {
   const { data: unidades, error } = await sb
     .from('agrotrack_hunter_estado_vivo')
     .select('equipo_id,unidad')
@@ -45,13 +58,22 @@ export async function sincronizarDiaHunter(sb, empresa, usuario, password, dia, 
   let siguiente = 0;
   let guardadas = 0;
   let equipos = 0;
+  let resumenes = 0;
+  let fallosResumen = 0;
   const fallos = [];
   async function trabajador() {
     while (siguiente < lista.length) {
       const u = lista[siguiente++];
       try {
-        const captura = await leerRecorridoConCookies(cookies, { equipo: String(u.equipo_id), dia }, undefined, { soloPuntos: true });
+        const captura = await leerRecorridoConCookies(cookies, { equipo: String(u.equipo_id), dia }, undefined, { soloPuntos: !incluirResumen });
         const recorrido = prepararRecorrido(captura);
+        if (incluirResumen) {
+          try {
+            if (await guardarResumenHunter(sb, empresa, u, recorrido)) resumenes += 1;
+          } catch {
+            fallosResumen += 1;
+          }
+        }
         const filas = recorrido.puntos.map((p) => ({
           equipo_id: String(u.equipo_id), punto_id: p.punto_id, unidad: u.unidad || null,
           fecha: p.fecha, latitud: p.latitud, longitud: p.longitud,
@@ -70,5 +92,5 @@ export async function sincronizarDiaHunter(sb, empresa, usuario, password, dia, 
   }
   // 2 en paralelo: cada punto del día pesa y el runtime tiene poca memoria.
   await Promise.all([trabajador(), trabajador()]);
-  return { dia, unidades: lista.length, offset, equipos, guardadas, fallos: fallos.length };
+  return { dia, unidades: lista.length, offset, equipos, guardadas, fallos: fallos.length, resumenes, fallosResumen };
 }
