@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { hoyLima } from './reportesComunes';
+import { resumenHunterSinDuracion } from '../../../lib/hunterResumenDisponible';
 
 const texto = (v) => v == null || v === '' ? '—' : typeof v === 'object' ? String(v.total_hours ?? v.maxSpeed ?? '—') : String(v);
 const fecha = (v) => new Date(v).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'short' });
@@ -78,12 +79,13 @@ export default function HunterReportesEquivalentes({ empresaId, tipo }) {
       if (Date.parse(r.desde) !== inicioDia || Date.parse(r.hasta) !== finDia) continue;
       // No sumar ni elegir arbitrariamente resúmenes superpuestos.
       const u = unidades.get(id);
-      u.dias[d] = d in u.dias ? 'Duplicado: revisar' : texto(r.resumen?.distancia);
+      u.dias[d] = d in u.dias ? 'Duplicado: revisar' : resumenHunterSinDuracion(r.resumen) ? 'Sin duración informada' : texto(r.resumen?.distancia);
     }
     filas = [...unidades.entries()].sort((a, b) => a[1].nombre.localeCompare(b[1].nombre, 'es', { numeric: true })).map(([id, u]) => [u.nombre, resultado.porArea.get(id) || '—', ...dias.map((d) => u.dias[d] || '—')]);
   } else if (resultado) {
     filas = resultado.resumenes.map((r) => {
       const base = [r.unidad || r.equipo_id, resultado.porArea.get(String(r.equipo_id)) || '—', `${fecha(r.desde)} – ${fecha(r.hasta)}`];
+      if (resumenHunterSinDuracion(r.resumen)) return [...base, ...Array(config.columnas.length - base.length).fill('—')];
       if (tipo === 'eventos') {
         // Estacionado no se identifica como Stop oficial; Hunter puede tener
         // categorías solapadas. No transformarlas en Stop/Idle/Drive.
@@ -108,6 +110,7 @@ export default function HunterReportesEquivalentes({ empresaId, tipo }) {
     <div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-bold">{config.titulo}</h2><span className="rounded-full bg-emerald-50 px-2 py-1 text-xs text-emerald-800">Hunter 360</span><button type="button" onClick={exportar} disabled={!visibles.length} className="ml-auto rounded border px-3 py-2 text-sm disabled:opacity-40">Descargar Excel</button></div>
     <p className="text-sm text-slate-600">Datos de resúmenes originales de Hunter guardados en Agrilux; no se consulta Zonar. Se muestran únicamente períodos completos guardados.</p>
     <p role="note" className="rounded bg-amber-50 p-2 text-xs text-amber-900">La cobertura de resúmenes puede ser incompleta: una fila ausente no significa cero ni que la máquina no trabajó. Para pagos se requieren partes de campo validados.</p>
+    <p className="text-xs text-slate-600">Un resumen Hunter con duración total cero no acredita datos del período; se muestra sin métricas en vez de interpretarlo como inactividad.</p>
     {tipo === 'eventos' && <p className="text-xs text-amber-800">Hunter no proporciona aquí un cierre Stop / Idle / Drive equivalente al de Zonar. No se convierten sus categorías solapadas ni se presentan estimaciones como valores oficiales.</p>}
     <div className="flex flex-wrap items-end gap-3 text-sm">
       {tipo !== 'kilometros' && <label>Desde (Perú)<input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className="block rounded border p-2" /></label>}
