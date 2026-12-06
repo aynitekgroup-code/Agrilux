@@ -78,5 +78,5 @@ export function prepararRecorrido(captura, claveFuente = () => null) {
       velocidad_maxima: resumen.maximum_speed ?? null, velocidad_promedio: resumen.average_speed ?? null,
       detenido: resumen.time_stop ?? null, movimiento: resumen.time_mov ?? null, estacionado: resumen.time_estacionado ?? null,
       ralenti: resumen.time_ralenti ?? null, motor: resumen.use_engine ?? null, total: resumen.time_total ?? null,
-      parada_minima: resumen.time_min_stop ?? null } };
+      parada_minima: resumen.time_min_stop ?? null, alertas: resumen.total_alerts ?? null } };
 }

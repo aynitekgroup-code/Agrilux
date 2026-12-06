@@ -80,7 +80,7 @@ export default function HunterReportesEquivalentes({ empresaId, tipo }) {
         // categorías solapadas. No transformarlas en Stop/Idle/Drive.
         return [...base, '—', '—', '—', '—'];
       }
-      return [...base, texto(r.resumen?.distancia), r.resumen?.motor?.total_hours != null ? `${texto(r.resumen.motor)} h` : '—', texto(r.resumen?.movimiento), texto(r.resumen?.ralenti), texto(r.resumen?.velocidad_maxima), '—'];
+      return [...base, texto(r.resumen?.distancia), r.resumen?.motor?.total_hours != null ? `${texto(r.resumen.motor)} h` : '—', texto(r.resumen?.movimiento), texto(r.resumen?.ralenti), texto(r.resumen?.velocidad_maxima), texto(r.resumen?.alertas)];
     });
   }
   const visibles = filas.filter((f) => f.some((v) => String(v).toLocaleLowerCase('es').includes(busqueda.toLocaleLowerCase('es').trim())));

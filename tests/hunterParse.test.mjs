@@ -28,6 +28,16 @@ test('Hunter usa solo el resumen agrupado, no el resumen distinto de puntos sin 
   assert.equal(r.total_original, 1);
   assert.equal(r.total_agrupado, 0);
 });
+test('Hunter conserva el total de alertas agrupado, incluyendo cero, sin inventarlo', () => {
+  const c = captura([punto]);
+  c.agrupado = { data: [], total_alerts: 0 };
+  assert.equal(prepararWeb(c).resumen_hunter.alertas, 0);
+  c.agrupado = { data: [] };
+  assert.equal(prepararWeb(c).resumen_hunter.alertas, null);
+  c.agrupado = null;
+  c.recorrido.total_alerts = 7;
+  assert.equal(prepararWeb(c).resumen_hunter.alertas, null);
+});
 test('Hunter: descarta paradas agrupadas, duplicados y datos inválidos', () => {
   const r = prepararRecorrido(captura([punto, punto, { ...punto, id: '2', stopNum: 1 }, { ...punto, id: '3', velocidad: 'parado' }]));
   assert.deepEqual(r.descartes, { paradas_agrupadas: 1, invalidos: 0, duplicados: 1 });
