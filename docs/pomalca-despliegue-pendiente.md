@@ -71,6 +71,17 @@ Probar con **dos cuentas reales de prueba** miembros de Pomalca:
 
 ## 4. Recuperación y contraste de Hunter
 
+**Comprobación en producción:** `agrilux-hunter-recupera-dia` figura activo a
+las 11:30 UTC, pero su URL apunta a `hunter-muestreo`, no a
+`hunter-recupera-dia`. Su nombre y horario no prueban que recupere el día
+anterior. No anunciar la recuperación automática como instalada.
+
+También figura `agrilux-hunter-prueba-5min` activo cada minuto y llama a
+`hunter-envivo`, mientras `agrilux-hunter-muestreo` llama cada diez minutos a
+`hunter-muestreo`. Son tareas distintas; confirmar su finalidad y latidos
+antes de modificar o desactivar cualquiera de ellas. No publicar el contenido
+de `cron.job.command`, pues puede contener secretos.
+
 Solo después de desplegar/verificar `hunter-recupera-dia`, revisar
 `scripts/cron-hunter-recupera-6h30.sql`. El archivo incluye
 `REEMPLAZA_CRON_SECRET` y sustituye el cron previo por 20 trabajos de
