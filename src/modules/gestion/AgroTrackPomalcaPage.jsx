@@ -18,7 +18,8 @@ import HunterMapa from '../../components/gestion/fleet/HunterMapa';
 import VehicleList from '../../components/gestion/fleet/VehicleList';
 import FleetReports from '../../components/gestion/fleet/FleetReports';
 import HunterReports from '../../components/gestion/fleet/HunterTablaDiaria';
-import HunterActividad from '../../components/gestion/fleet/HunterActividad';
+import HunterReportesEquivalentes from '../../components/gestion/fleet/HunterReportesEquivalentes';
+import HunterEstadoGeocerca from '../../components/gestion/fleet/HunterEstadoGeocerca';
 import HunterVelocidades from '../../components/gestion/fleet/HunterVelocidades';
 import ZonarVelocidades from '../../components/gestion/fleet/ZonarVelocidades';
 import BalanceMaquinaria from '../../components/gestion/fleet/BalanceMaquinaria';
@@ -526,11 +527,14 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
           />
           <MenuReportes onSeleccionar={(id) => abrirSeccionEn('reportes', id)} />
           <nav aria-label="Ir a reportes por proveedor" className="flex flex-wrap gap-2 rounded-xl border border-emerald-100 bg-white p-3 text-sm">
-            {[["hunter", "Hunter 360", "hunter-reportes"], ["zonar", "Zonar", "zonar-kilometros"], ["otros", "Otros", "reportes-vigia"]].map(([id, etiqueta, primero]) => <button key={id} type="button" aria-pressed={proveedorReportes === id} onClick={() => { setProveedorReportes(id); setReporteActivo(primero); }} className={`rounded-lg border border-emerald-300 px-3 py-2 font-semibold ${proveedorReportes === id ? 'bg-forest text-white' : 'text-emerald-800 hover:bg-emerald-50'}`}>{etiqueta}</button>)}
+            {[["hunter", "Hunter 360", "hunter-kilometros"], ["zonar", "Zonar", "zonar-kilometros"], ["otros", "Otros", "reportes-vigia"]].map(([id, etiqueta, primero]) => <button key={id} type="button" aria-pressed={proveedorReportes === id} onClick={() => { setProveedorReportes(id); setReporteActivo(primero); }} className={`rounded-lg border border-emerald-300 px-3 py-2 font-semibold ${proveedorReportes === id ? 'bg-forest text-white' : 'text-emerald-800 hover:bg-emerald-50'}`}>{etiqueta}</button>)}
           </nav>
           {(() => { const opciones = GRUPOS[proveedorReportes === 'hunter' ? 0 : proveedorReportes === 'zonar' ? 1 : 2].opciones; const indice = opciones.findIndex(([id]) => id === reporteActivo); return <nav aria-label="Navegar entre reportes" className="flex items-center justify-between gap-2 rounded-lg border bg-white p-2 text-sm"><button type="button" disabled={indice <= 0} onClick={() => setReporteActivo(opciones[indice - 1][0])} className="rounded border px-3 py-2 disabled:opacity-40">Anterior</button><span className="text-center font-semibold">{opciones[indice]?.[1]}</span><button type="button" disabled={indice < 0 || indice >= opciones.length - 1} onClick={() => setReporteActivo(opciones[indice + 1][0])} className="rounded border px-3 py-2 disabled:opacity-40">Siguiente</button></nav>; })()}
           {proveedorReportes === 'hunter' && <div id="reportes-hunter" className="scroll-mt-4 space-y-4">
-          {reporteActivo === 'hunter-actividad' && <div id="hunter-actividad" className="scroll-mt-24"><HunterActividad empresaId={empresa_activa_id} /></div>}
+          {reporteActivo === 'hunter-kilometros' && <div id="hunter-kilometros"><HunterReportesEquivalentes key="kilometros" tipo="kilometros" empresaId={empresa_activa_id} /></div>}
+          {reporteActivo === 'hunter-actividad' && <div id="hunter-actividad" className="scroll-mt-24"><HunterReportesEquivalentes key="actividad" tipo="actividad" empresaId={empresa_activa_id} /></div>}
+          {reporteActivo === 'hunter-eventos' && <div id="hunter-eventos"><HunterReportesEquivalentes key="eventos" tipo="eventos" empresaId={empresa_activa_id} /></div>}
+          {reporteActivo === 'hunter-geocercas' && <div id="hunter-geocercas"><HunterEstadoGeocerca empresaId={empresa_activa_id} /></div>}
           {reporteActivo === 'hunter-status' && <div id="hunter-status" className="scroll-mt-24"><HunterEstadoVivo empresaId={empresa_activa_id} /></div>}
           {reporteActivo === 'hunter-sin-reportar' && <div id="hunter-sin-reportar" className="scroll-mt-24"><HunterSinReportar empresaId={empresa_activa_id} /></div>}
           {reporteActivo === 'hunter-velocidades' && <div id="hunter-velocidades" className="scroll-mt-24"><HunterVelocidades empresaId={empresa_activa_id} /></div>}

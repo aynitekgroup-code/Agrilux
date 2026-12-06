@@ -4,12 +4,15 @@ import { ChevronDown, FileChartColumn, X } from 'lucide-react';
 
 export const GRUPOS = [
   { nombre: 'Hunter 360', opciones: [
+    ['hunter-kilometros', 'Kilómetros diarios por unidad · Hunter 360'],
+    ['hunter-actividad', 'Reporte de actividad'],
+    ['hunter-eventos', 'Eventos resumidos (Stop / Idle / Drive)'],
+    ['hunter-status', 'Status de maquinaria'],
+    ['hunter-sin-reportar', 'Unidades sin reportar'],
+    ['hunter-geocercas', 'Estado por geocerca'],
+    ['hunter-velocidades', 'Velocidades · Hunter 360'],
     ['hunter-reportes', 'Horas por geocerca · Hunter 360'],
     ['hunter-detalle', 'Detalle por unidad · Hunter 360'],
-    ['hunter-actividad', 'Reporte de actividad · Hunter 360'],
-    ['hunter-status', 'Status de maquinaria · Hunter 360'],
-    ['hunter-sin-reportar', 'Unidades sin reportar · Hunter 360'],
-    ['hunter-velocidades', 'Velocidades · Hunter 360'],
   ] },
   { nombre: 'Zonar', opciones: [
     ['zonar-kilometros', 'Kilómetros diarios por unidad · Zonar'],
