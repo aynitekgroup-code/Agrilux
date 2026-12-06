@@ -53,6 +53,7 @@ const CAMPOS_SUMA = [
   'apagado_segundos',
   'ralenti_segundos',
   'viaje_segundos',
+  'sin_reporte_segundos',
   'km_recorridos',
   'puntos',
 ];

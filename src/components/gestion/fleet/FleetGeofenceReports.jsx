@@ -29,6 +29,13 @@ import {
   codigoArea,
 } from '../../../lib/agrotrackVisitasDia';
 import {
+  obtenerEventosGeocercaHunter,
+  obtenerLotesFlotaHunter,
+  obtenerVisitasGeocercaHunter,
+  obtenerPermanenciasLoteExcelHunter,
+  obtenerPeriodoHunter,
+} from '../../../lib/agrotrackReportesGeocercaHunter';
+import {
   formatearDuracion,
   formatearFechaHora,
   etiquetaPeriodoReporte,
@@ -79,7 +86,7 @@ function CardEventos({ empresaId, periodo, fuente, vehicles = [] }) {
     unidades,
     unidadesSinPosicion,
     placasFiltro,
-  } = useFiltroUnidadGrupo({ vehicles, empresaId });
+  } = useFiltroUnidadGrupo({ vehicles, empresaId, fuente });
   // Zonar reporta los eventos de geocerca DÍA POR DÍA; Agrilux los sumaba en
   // una sola fila por geocerca. Por defecto se muestra diario, como Zonar.
   const [agrupar, setAgrupar] = useState('dia');
@@ -89,7 +96,11 @@ function CardEventos({ empresaId, periodo, fuente, vehicles = [] }) {
   const [rangoTexto, setRangoTexto] = useState('');
   const [intento, setIntento] = useState(0);
   const [descargaError, setDescargaError] = useState(null);
-  const { solicitado, solicitar } = useSolicitudReporte('entradas-salidas');
+  const solicitud = useSolicitudReporte('entradas-salidas');
+  // En Hunter la página ya pidió el reporte con su botón «Calcular reporte»;
+  // no se obliga a un segundo clic dentro de la tarjeta.
+  const solicitado = solicitud.solicitado || fuente === 'hunter';
+  const solicitar = solicitud.solicitar;
 
   useEffect(() => {
     if (!empresaId || pendienteDeFecha || !solicitado) {
@@ -100,7 +111,8 @@ function CardEventos({ empresaId, periodo, fuente, vehicles = [] }) {
     let cancelado = false;
     setEstado('cargando');
     setError(null);
-    obtenerEventosGeocerca(empresaId, {
+    const cargar = fuente === 'hunter' ? obtenerEventosGeocercaHunter : obtenerEventosGeocerca;
+    cargar(empresaId, {
       desde: consulta.desde,
       hasta: consulta.hasta,
       agrupar,
@@ -121,7 +133,7 @@ function CardEventos({ empresaId, periodo, fuente, vehicles = [] }) {
     return () => {
       cancelado = true;
     };
-  }, [empresaId, consulta, agrupar, pendienteDeFecha, intento, placasFiltro, solicitado]);
+  }, [empresaId, consulta, agrupar, pendienteDeFecha, intento, placasFiltro, solicitado, fuente]);
 
   const unidadesSinTelemetria = useMemo(() => {
     if (placasFiltro == null) return unidadesSinPosicion;
@@ -167,7 +179,9 @@ function CardEventos({ empresaId, periodo, fuente, vehicles = [] }) {
           <div className="min-w-0">
             <h2 className="text-base font-bold text-slate-900">Entradas y salidas de geocerca</h2>
             <p className="text-xs text-slate-500">
-              Eventos de Zonar por geocerca, por día o por mes: entradas, salidas y unidades que entraron. Por defecto, día por día (como Zonar).
+              {fuente === 'hunter'
+                ? 'Entradas y salidas deducidas del cruce de las posiciones Hunter con cada geocerca, por geocerca, día o mes. Por defecto, día por día.'
+                : 'Eventos de Zonar por geocerca, por día o por mes: entradas, salidas y unidades que entraron. Por defecto, día por día (como Zonar).'}
             </p>
           </div>
           <div className="ml-auto flex items-center gap-2">
@@ -297,7 +311,11 @@ function CardEventos({ empresaId, periodo, fuente, vehicles = [] }) {
       </CuerpoEstado>
 
       <p className="px-4 py-2.5 text-[10px] text-slate-400 border-t border-slate-50 leading-relaxed">
-        {fuente === 'real' ? (
+        {fuente === 'hunter' ? (
+          <span className="inline-flex items-center gap-1">
+            <Database size={10} /> Cálculo en SQL sobre public.agrotrack_hunter_posiciones (agrotrack_hunter_eventos_geocerca_flota).
+          </span>
+        ) : fuente === 'real' ? (
           <span className="inline-flex items-center gap-1">
             <Database size={10} /> Cálculo en SQL sobre public.agrotrack_posiciones (agrotrack_eventos_geocerca_flota).
           </span>
@@ -305,7 +323,9 @@ function CardEventos({ empresaId, periodo, fuente, vehicles = [] }) {
           'Aún no hay datos reales para esta empresa.'
         )}
         <span className="block mt-0.5">
-          Eventos de Zonar con pt_referencia (nombre de la geocerca) · salidas pueden no cuadrar con entradas · hora de Perú.
+          {fuente === 'hunter'
+            ? 'Hunter no entrega eventos de geocerca: la entrada/salida se deduce del polígono con prioridad lote > oficina > distrito · salidas pueden no cuadrar con entradas · hora de Perú.'
+            : 'Eventos de Zonar con pt_referencia (nombre de la geocerca) · salidas pueden no cuadrar con entradas · hora de Perú.'}
         </span>
       </p>
     </div>
@@ -902,7 +922,7 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
     unidades,
     unidadesSinPosicion,
     placasFiltro,
-  } = useFiltroUnidadGrupo({ vehicles, empresaId });
+  } = useFiltroUnidadGrupo({ vehicles, empresaId, fuente });
   const [descargaError, setDescargaError] = useState(null);
   const [descargando, setDescargando] = useState(false);
   const [estado, setEstado] = useState('inactivo');
@@ -935,14 +955,21 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
     setErrorPivot(null);
     const desdeDia = partesLima(consulta.desde).fecha;
     const hastaDia = partesLima(consulta.hasta).fecha;
-    leerVisitasDia(empresaId, {
-      desdeDia,
-      hastaDia,
-      desde: consulta.desde,
-      hasta: consulta.hasta,
-      cancelado: () => cancelado,
-      ...(placasFiltro?.length === 1 ? { placa: placasFiltro[0] } : {}),
-    })
+    const consultaVisitas = fuente === 'hunter'
+      ? obtenerVisitasGeocercaHunter(empresaId, {
+        desde: consulta.desde,
+        hasta: consulta.hasta,
+        ...(placasFiltro?.length === 1 ? { placa: placasFiltro[0] } : {}),
+      })
+      : leerVisitasDia(empresaId, {
+        desdeDia,
+        hastaDia,
+        desde: consulta.desde,
+        hasta: consulta.hasta,
+        cancelado: () => cancelado,
+        ...(placasFiltro?.length === 1 ? { placa: placasFiltro[0] } : {}),
+      });
+    consultaVisitas
       .then((filas) => {
         if (cancelado) return;
         const filasFiltradas = filtrarFilasPorPlaca(filas, placasFiltro);
@@ -958,7 +985,7 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
     return () => {
       cancelado = true;
     };
-  }, [vista, empresaId, consulta, placasFiltro, pendienteDeFecha, intento]);
+  }, [vista, empresaId, consulta, placasFiltro, pendienteDeFecha, intento, fuente]);
 
   useEffect(() => {
     if (!empresaId || pendienteDeFecha) {
@@ -969,7 +996,8 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
     let cancelado = false;
     setEstado('cargando');
     setError(null);
-    obtenerLotesFlota(empresaId, {
+    const cargar = fuente === 'hunter' ? obtenerLotesFlotaHunter : obtenerLotesFlota;
+    cargar(empresaId, {
       desde: consulta.desde,
       hasta: consulta.hasta,
       placas: placasFiltro,
@@ -990,7 +1018,7 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
     return () => {
       cancelado = true;
     };
-  }, [empresaId, consulta, placasFiltro, pendienteDeFecha, intento]);
+  }, [empresaId, consulta, placasFiltro, pendienteDeFecha, intento, fuente]);
 
   const unidadesSinTelemetria = useMemo(() => {
     if (placasFiltro == null) return unidadesSinPosicion;
@@ -1006,6 +1034,7 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
       apagado: sum('apagado_segundos'),
       ralenti: sum('ralenti_segundos'),
       viaje: sum('viaje_segundos'),
+      sinReporte: sum('sin_reporte_segundos'),
       km: sum('km_recorridos'),
       puntos: sum('puntos'),
     };
@@ -1033,6 +1062,9 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
   // Si la RPC en Supabase todavía no tiene las columnas del desglose (script
   // sin actualizar), se muestran «—» con un aviso en vez de un 0 engañoso.
   const conDesglose = filas.some((f) => f.apagado_segundos != null || f.ralenti_segundos != null || f.viaje_segundos != null);
+  // Hunter puede devolver tiempo sin estado (posición con ignición desconocida
+  // o hueco). Se muestra solo si la fuente lo informa; en Zonar no aparece.
+  const conSinReporte = filas.some((f) => f.sin_reporte_segundos != null);
   const mensajePendiente =
     rango === 'todo' && !periodo?.desde
       ? 'Esta empresa todavía no tiene periodo cargado en agrotrack_posiciones, así que no hay cifras que mostrar.'
@@ -1059,6 +1091,11 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
       <td className="px-3 py-2 text-right text-emerald-700">
         {conDesglose ? formatearDuracion(fila.viaje_segundos) : '—'}
       </td>
+      {conSinReporte ? (
+        <td className="px-3 py-2 text-right text-rose-600" title="Tiempo dentro de la geocerca sin posición/ignición reportada; no se reparte como apagado ni ralentí.">
+          {fila.sin_reporte_segundos == null ? '—' : formatearDuracion(fila.sin_reporte_segundos)}
+        </td>
+      ) : null}
       <td className="px-3 py-2 text-right font-bold text-slate-800">
         {formatearDuracion(fila.permanencia_segundos)}
       </td>
@@ -1085,7 +1122,10 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
       // El Excel no se arma desde las filas agregadas de la pantalla: la RPC
       // devuelve cada permanencia individual, ya recortada al rango y en hora
       // de Perú, para que la tabla dinámica sume las horas correctamente.
-      const permanencias = await obtenerPermanenciasLoteExcel(empresaId, {
+      const cargarPermanencias = fuente === 'hunter'
+        ? obtenerPermanenciasLoteExcelHunter
+        : obtenerPermanenciasLoteExcel;
+      const permanencias = await cargarPermanencias(empresaId, {
         desde: consulta.desde,
         hasta: consulta.hasta,
         placas: placasFiltro,
@@ -1117,7 +1157,9 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              Horas dentro de cada geocerca por fecha, área y placa. Una máquina: todos sus campos; grupo: todas por División.
+              {fuente === 'hunter'
+                ? 'Horas dentro de cada geocerca con las posiciones Hunter, por fecha, área y placa. Los huecos de más de 10 min se muestran como «Sin reporte».'
+                : 'Horas dentro de cada geocerca por fecha, área y placa. Una máquina: todos sus campos; grupo: todas por División.'}
             </p>
           </div>
           <div className="ml-auto flex items-center gap-2">
@@ -1275,6 +1317,7 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
                     <th className="px-3 py-2.5 font-bold text-right">Apagado</th>
                     <th className="px-3 py-2.5 font-bold text-right">Ralentí</th>
                     <th className="px-3 py-2.5 font-bold text-right">Viajando</th>
+                    {conSinReporte ? <th className="px-3 py-2.5 font-bold text-right">Sin reporte</th> : null}
                     <th className="px-3 py-2.5 font-bold text-right">Total en geocerca</th>
                     <th className="px-3 py-2.5 font-bold text-right">Recorrido (km)</th>
                     <th className="px-3 py-2.5 font-bold text-right">Puntos</th>
@@ -1301,6 +1344,11 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
                         <td className="px-3 py-2 text-right text-emerald-700">
                           {conDesglose ? formatearDuracion(item.totales.viaje_segundos) : '—'}
                         </td>
+                        {conSinReporte ? (
+                          <td className="px-3 py-2 text-right text-rose-600">
+                            {formatearDuracion(item.totales.sin_reporte_segundos)}
+                          </td>
+                        ) : null}
                         <td className="px-3 py-2 text-right font-bold text-emerald-800">
                           {formatearDuracion(item.totales.permanencia_segundos)}
                         </td>
@@ -1328,6 +1376,9 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
                     <td className="px-3 py-2.5 text-right text-emerald-700">
                       {conDesglose ? formatearDuracion(totales.viaje) : '—'}
                     </td>
+                    {conSinReporte ? (
+                      <td className="px-3 py-2.5 text-right text-rose-600">{formatearDuracion(totales.sinReporte)}</td>
+                    ) : null}
                     <td className="px-3 py-2.5 text-right">{formatearDuracion(totales.permanencia)}</td>
                     <td className="px-3 py-2.5 text-right">{numero(totales.km, 1)}</td>
                     <td className="px-3 py-2.5 text-right">{numero(totales.puntos, 0)}</td>
@@ -1355,7 +1406,11 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
       </CuerpoEstado>
 
       <p className="px-4 py-2.5 text-[10px] text-slate-400 border-t border-slate-50 leading-relaxed">
-        {fuente === 'real' ? (
+        {fuente === 'hunter' ? (
+          <span className="inline-flex items-center gap-1">
+            <Database size={10} /> Posiciones Hunter guardadas (agrotrack_hunter_posiciones) cruzadas con agrotrack_geocercas_subdiv · hora de Perú.
+          </span>
+        ) : fuente === 'real' ? (
           <span className="inline-flex items-center gap-1">
             <Database size={10} /> Visitas guardadas por día (agrotrack_visitas_día) + Nombre/División (agrotrack_geocercas_reportes) · hora de Perú.
           </span>
@@ -1363,7 +1418,9 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
           'Aún no hay datos reales para esta empresa.'
         )}
         <span className="block mt-0.5">
-          Una fila por máquina, una columna por geocerca/división · valores: duración total, apagado, ralentí o viajando en horas decimales · hora de Perú.
+          {fuente === 'hunter'
+            ? 'Hunter no informa km ni puntos por visita en este cruce: se muestran como «Sin dato» · el tiempo sin ignición no se reparte entre apagado/ralentí/viaje.'
+            : 'Una fila por máquina, una columna por geocerca/división · valores: duración total, apagado, ralentí o viajando en horas decimales · hora de Perú.'}
         </span>
       </p>
     </div>
@@ -1398,7 +1455,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
     unidades,
     unidadesSinPosicion,
     placasFiltro,
-  } = useFiltroUnidadGrupo({ vehicles, empresaId });
+  } = useFiltroUnidadGrupo({ vehicles, empresaId, fuente });
   const [geocerca, setGeocerca] = useState('');
   const [estado, setEstado] = useState('inactivo');
   const [filas, setFilas] = useState([]);
@@ -1464,24 +1521,36 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
     setEstado('calculando');
     (async () => {
       try {
-        // Lo que falte se calcula de a UNA placa (cada llamada < 1 s) y queda
-        // guardado; el avance se muestra en pantalla.
-        const { errores } = await asegurarVisitasCalculadas(
-          empresaId,
-          desdeDia,
-          hastaDia,
-          (hechas, total, actual) => {
-            if (!cancelado) setProgreso({ hechas, total, actual });
-          },
-        );
-        if (cancelado) return;
-        if (errores.length) setAvisos(errores.slice(0, 5));
-        setEstado('cargando');
-        const guardadas = await leerVisitasDia(empresaId, { desdeDia, hastaDia, geocerca });
+        let visitas;
+        if (fuente === 'hunter') {
+          // Hunter no tiene tabla de visitas guardadas: se calcula el cruce
+          // posición-polígono día por día y se recorta al rango exacto.
+          setEstado('cargando');
+          visitas = await obtenerVisitasGeocercaHunter(empresaId, {
+            desde: consulta.desde,
+            hasta: consulta.hasta,
+            geocerca,
+          });
+        } else {
+          // Lo que falte se calcula de a UNA placa (cada llamada < 1 s) y queda
+          // guardado; el avance se muestra en pantalla.
+          const { errores } = await asegurarVisitasCalculadas(
+            empresaId,
+            desdeDia,
+            hastaDia,
+            (hechas, total, actual) => {
+              if (!cancelado) setProgreso({ hechas, total, actual });
+            },
+          );
+          if (cancelado) return;
+          if (errores.length) setAvisos(errores.slice(0, 5));
+          setEstado('cargando');
+          visitas = await leerVisitasDia(empresaId, { desdeDia, hastaDia, geocerca });
+        }
         if (cancelado) return;
         // La tabla guarda visitas completas por día: si el rango "Desde /
         // hasta" trae hora, se descartan las que quedan fuera.
-        const resultado = filtrarVisitasPorRango(guardadas, consulta.desde, consulta.hasta);
+        const resultado = filtrarVisitasPorRango(visitas, consulta.desde, consulta.hasta);
         setFilas(resultado);
         setEstado(resultado.length ? 'ok' : 'vacio');
         setRangoTexto(consulta.texto);
@@ -1502,7 +1571,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
     return () => {
       cancelado = true;
     };
-  }, [empresaId, consulta, geocerca, pendienteDeFecha, intento]);
+  }, [empresaId, consulta, geocerca, pendienteDeFecha, intento, fuente]);
 
   const totales = useMemo(() => {
     const filtradas = filtrarFilasPorPlaca(filas, placasFiltro, (fila) => fila?.placa);
@@ -1665,7 +1734,9 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
           <div className="min-w-0">
             <h2 className="text-base font-bold text-slate-900">Visitas (detalle)</h2>
             <p className="text-xs text-slate-500">
-              Una fila por visita dentro de cada geocerca: entrada, salida, duración y el desglose apagado / ralentí / viajando / sin reporte.
+              {fuente === 'hunter'
+                ? 'Una fila por visita Hunter dentro de cada geocerca: entrada, salida, duración y desglose apagado / ralentí / viajando / sin reporte. Se calcula al solicitarlo.'
+                : 'Una fila por visita dentro de cada geocerca: entrada, salida, duración y el desglose apagado / ralentí / viajando / sin reporte.'}
             </p>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -1675,16 +1746,18 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
               </span>
             ) : null}
             <BotonActualizarAhora onClick={() => setIntento((n) => n + 1)} disabled={estado === 'cargando' || estado === 'calculando' || pendienteDeFecha} cargando={estado === 'cargando' || estado === 'calculando'} />
-            <button
-              type="button"
-              onClick={guardarRespaldo}
-              disabled={!puedeExportar || guardando}
-              title="Guarda estas visitas del rango en una tabla de respaldo (auditoría) usando agrotrack_guardar_respaldo_visitas"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:border-forest hover:text-forest disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-            >
-              {guardando ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
-              {guardando ? 'Guardando…' : 'Guardar respaldo del rango'}
-            </button>
+            {fuente !== 'hunter' ? (
+              <button
+                type="button"
+                onClick={guardarRespaldo}
+                disabled={!puedeExportar || guardando}
+                title="Guarda estas visitas del rango en una tabla de respaldo (auditoría) usando agrotrack_guardar_respaldo_visitas"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:border-forest hover:text-forest disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >
+                {guardando ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
+                {guardando ? 'Guardando…' : 'Guardar respaldo del rango'}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={descargarTablaDia}
@@ -1921,7 +1994,11 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
       </CuerpoEstado>
 
       <p className="px-4 py-2.5 text-[10px] text-slate-400 border-t border-slate-50 leading-relaxed">
-        {fuente === 'real' ? (
+        {fuente === 'hunter' ? (
+          <span className="inline-flex items-center gap-1">
+            <Database size={10} /> Posiciones Hunter guardadas cruzadas con las geocercas (agrotrack_hunter_visitas_geocerca_flota), día por día · hora de Perú.
+          </span>
+        ) : fuente === 'real' ? (
           <span className="inline-flex items-center gap-1">
             <Database size={10} /> Visitas guardadas por día en public.agrotrack_visitas_dia (tabla precalculada): la pantalla no recalcula con PostGIS, así carga en segundos.
           </span>
@@ -1940,11 +2017,24 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
 }
 
 export default function FleetGeofenceReports({ empresaId, periodo = null, fuente = 'real', vehicles = [], vista = 'todos' }) {
+  // Hunter no comparte `agrotrack_posiciones`: su periodo se lee de
+  // agrotrack_hunter_posiciones para que el selector precargue un día real.
+  const [periodoHunter, setPeriodoHunter] = useState(null);
+  useEffect(() => {
+    if (fuente !== 'hunter' || !empresaId) return undefined;
+    let cancelado = false;
+    obtenerPeriodoHunter(empresaId)
+      .then((p) => { if (!cancelado) setPeriodoHunter(p?.desde ? p : null); })
+      .catch(() => { if (!cancelado) setPeriodoHunter(null); });
+    return () => { cancelado = true; };
+  }, [empresaId, fuente]);
+
+  const periodoEfectivo = fuente === 'hunter' ? periodoHunter : periodo;
   return (
     <div className="space-y-4">
-      {(vista === 'todos' || vista === 'eventos') && <CardEventos empresaId={empresaId} periodo={periodo} fuente={fuente} vehicles={vehicles} />}
-      {(vista === 'todos' || vista === 'lotes') && <CardLotes empresaId={empresaId} periodo={periodo} fuente={fuente} vehicles={vehicles} />}
-      {(vista === 'todos' || vista === 'visitas') && <CardVisitas empresaId={empresaId} periodo={periodo} fuente={fuente} vehicles={vehicles} />}
+      {(vista === 'todos' || vista === 'eventos') && <CardEventos empresaId={empresaId} periodo={periodoEfectivo} fuente={fuente} vehicles={vehicles} />}
+      {(vista === 'todos' || vista === 'lotes') && <CardLotes empresaId={empresaId} periodo={periodoEfectivo} fuente={fuente} vehicles={vehicles} />}
+      {(vista === 'todos' || vista === 'visitas') && <CardVisitas empresaId={empresaId} periodo={periodoEfectivo} fuente={fuente} vehicles={vehicles} />}
     </div>
   );
 }

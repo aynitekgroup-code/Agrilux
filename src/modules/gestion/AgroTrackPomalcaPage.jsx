@@ -625,7 +625,7 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
           </nav>
           <label className="block rounded-xl border border-emerald-200 bg-white p-3 text-sm font-semibold text-forest">Elegir módulo de geocercas
             <select value={vistaGeocercas} onChange={(e) => { setVistaGeocercas(e.target.value); setHunterGeocercasSolicitado(false); }} className="mt-1 block w-full rounded-lg border border-slate-300 p-2 text-slate-800">
-              <option value="diaria">Tabla diaria de geocercas</option>{proveedorGeocercas === 'hunter' ? <option value="detalle">Detalle por unidad</option> : <><option value="eventos">Entradas y salidas</option><option value="lotes">Tiempo en cada lote</option><option value="visitas">Visitas por geocerca</option><option value="catalogo">Catálogo de geocercas y rutas</option></>}
+              <option value="diaria">Tabla diaria de geocercas</option>{proveedorGeocercas === 'hunter' ? <option value="detalle">Detalle por unidad</option> : null}<option value="eventos">Entradas y salidas</option><option value="lotes">Tiempo en cada lote</option><option value="visitas">Visitas por geocerca</option><option value="catalogo">Catálogo de geocercas y rutas</option>
             </select>
           </label>
           {proveedorGeocercas === 'hunter' && !hunterGeocercasSolicitado && <div className="rounded-xl border bg-white p-4"><p className="mb-3 text-sm text-slate-600">La consulta a Hunter se ejecuta únicamente al solicitarla.</p><button type="button" onClick={() => setHunterGeocercasSolicitado(true)} className="rounded-lg bg-forest px-3 py-2 text-sm font-semibold text-white">Calcular reporte</button></div>}
@@ -640,22 +640,25 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
             />
           </ErrorBoundary>}
           {proveedorGeocercas === 'hunter' && vistaGeocercas === 'detalle' && hunterGeocercasSolicitado && <ErrorBoundary mensaje="No se pudo mostrar el detalle Hunter."><HunterDetalle empresaId={empresa_activa_id} /></ErrorBoundary>}
-          {proveedorGeocercas === 'zonar' && ['eventos', 'lotes', 'visitas'].includes(vistaGeocercas) && <ErrorBoundary mensaje="No se pudo dibujar el reporte de geocercas. Prueba con otro rango o pulsa Reintentar.">
+          {['eventos', 'lotes', 'visitas'].includes(vistaGeocercas)
+            && (proveedorGeocercas === 'zonar' || hunterGeocercasSolicitado) && <ErrorBoundary mensaje="No se pudo dibujar el reporte de geocercas. Prueba con otro rango o pulsa Reintentar.">
             <FleetGeofenceReports
+              key={proveedorGeocercas}
               empresaId={empresa_activa_id}
-              periodo={conDatosReales ? panel.periodo : null}
-              fuente={fuentePosiciones === 'real' ? 'real' : 'demo'}
-              vehicles={vehiclesFuente}
+              periodo={proveedorGeocercas === 'zonar' && conDatosReales ? panel.periodo : null}
+              fuente={proveedorGeocercas === 'hunter' ? 'hunter' : fuentePosiciones === 'real' ? 'real' : 'demo'}
+              vehicles={proveedorGeocercas === 'hunter' ? [] : vehiclesFuente}
               vista={vistaGeocercas}
             />
           </ErrorBoundary>}
           {/* El módulo "Geocercas y rutas" vive aquí, arriba del catálogo. */}
-          {proveedorGeocercas === 'zonar' && vistaGeocercas === 'catalogo' && <><ModulesOverview modulos={['geocercas']} selectedId="geocercas" onSelect={() => {}} />
+          {vistaGeocercas === 'catalogo' && (proveedorGeocercas === 'zonar' || hunterGeocercasSolicitado) && <><ModulesOverview modulos={['geocercas']} selectedId="geocercas" onSelect={() => {}} />
           <ReportesPage
+            key={proveedorGeocercas}
             empresaId={empresa_activa_id}
-            periodo={conDatosReales ? panel.periodo : null}
-            fuente={fuentePosiciones === 'real' ? 'real' : 'demo'}
-            vehicles={vehiclesFuente}
+            periodo={proveedorGeocercas === 'zonar' && conDatosReales ? panel.periodo : null}
+            fuente={proveedorGeocercas === 'hunter' ? 'hunter' : fuentePosiciones === 'real' ? 'real' : 'demo'}
+            vehicles={proveedorGeocercas === 'hunter' ? [] : vehiclesFuente}
             selectedModuleId="geocercas"
           />
           </>}

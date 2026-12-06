@@ -10,6 +10,7 @@ import {
   resolverPlacasFiltro,
   normalizarPlaca,
 } from '../../../lib/agrotrackGrupos';
+import { leerVehiculosHunter, cargarGruposHunter } from '../../../lib/hunterMapaDatos';
 
 /**
  * src/components/gestion/fleet/reportesComunes.jsx
@@ -71,15 +72,47 @@ export function filtrarFilasPorPlaca(filas = [], placasFiltro, selector = (fila)
   return filas.filter((fila) => placas.has(normalizarPlaca(selector(fila))));
 }
 
-export function useFiltroUnidadGrupo({ vehicles = [], empresaId = null }) {
+export function useFiltroUnidadGrupo({ vehicles = [], empresaId = null, fuente = 'real' }) {
   const [mostrar, setMostrar] = useState('unidades');
   const [opcionFiltro, setOpcionFiltro] = useState('');
   const [gruposInfo, setGruposInfo] = useState({ grupos: {}, disponible: true, aviso: null });
   const [maestroInfo, setMaestroInfo] = useState({ unidades: [], disponible: false, aviso: null });
+  // Hunter no comparte el maestro ni los grupos de Zonar: sus unidades son el
+  // `equipo_id` y sus grupos son de solo lectura (agrotrack_hunter_grupos).
+  const [hunterVehiculos, setHunterVehiculos] = useState([]);
+
+  useEffect(() => {
+    if (!empresaId || fuente !== 'hunter') return undefined;
+    let cancelado = false;
+    leerVehiculosHunter(empresaId)
+      .then((lista) => { if (!cancelado) setHunterVehiculos(lista); })
+      .catch(() => { if (!cancelado) setHunterVehiculos([]); });
+    return () => {
+      cancelado = true;
+    };
+  }, [empresaId, fuente]);
 
   useEffect(() => {
     if (!empresaId) return undefined;
     let cancelado = false;
+    if (fuente === 'hunter') {
+      setMaestroInfo({ unidades: [], disponible: false, aviso: null });
+      cargarGruposHunter(empresaId).then((info) => {
+        if (cancelado) return;
+        // `cargarGruposHunter` marca la fuente como no editable (solo lectura),
+        // no como inexistente. Si hay grupos cargados, el filtro debe usarlos
+        // sin mostrar el aviso de "grupos no disponibles".
+        const hayGrupos = Object.keys(info?.grupos || {}).length > 0;
+        setGruposInfo({
+          grupos: info?.grupos || {},
+          disponible: hayGrupos,
+          aviso: hayGrupos ? null : (info?.aviso || 'Hunter no tiene grupos cargados.'),
+        });
+      });
+      return () => {
+        cancelado = true;
+      };
+    }
     const cargarMaestro = () => cargarVehiculosMaestro(empresaId).then((info) => {
       if (!cancelado) setMaestroInfo(info);
     });
@@ -90,11 +123,12 @@ export function useFiltroUnidadGrupo({ vehicles = [], empresaId = null }) {
     return () => {
       cancelado = true;
     };
-  }, [empresaId]);
+  }, [empresaId, fuente]);
 
+  const vehiclesBase = fuente === 'hunter' ? hunterVehiculos : vehicles;
   const unidades = useMemo(
-    () => unidadesConPosicionYGrupos(vehicles, gruposInfo, maestroInfo),
-    [vehicles, gruposInfo, maestroInfo],
+    () => unidadesConPosicionYGrupos(vehiclesBase, gruposInfo, maestroInfo),
+    [vehiclesBase, gruposInfo, maestroInfo],
   );
 
   const grupoDePlaca = useMemo(() => {

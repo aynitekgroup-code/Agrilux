@@ -32,6 +32,12 @@ const RPC_PESADAS = new Set([
   'agrotrack_conteo_eventos',
   'agrotrack_recorrido_flota',
   'agrotrack_actividad_flota',
+  // Paridad Geocercas Hunter 360 (scripts/agrotrack-hunter-geocercas-reportes.sql):
+  // las tres RPC cruzan el histórico Hunter con los polígonos, así que comparten
+  // la cola global y nunca corren en paralelo con las de Zonar.
+  'agrotrack_hunter_eventos_geocerca_flota',
+  'agrotrack_hunter_lotes_flota',
+  'agrotrack_hunter_visitas_geocerca_flota',
 ]);
 
 const EN_VUELO = new Map();
