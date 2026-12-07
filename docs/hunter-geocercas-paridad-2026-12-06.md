@@ -133,3 +133,7 @@ estaría inventando una correspondencia que los datos no tienen.
 - La cobertura de posiciones del 05/12 tiene huecos: 2.615 intervalos de más
   de 10 min (46 %), promedio 1.010 s y máximo 12.531 s. Esa falta de señal se
   muestra como «Sin reporte», nunca como trabajo.
+- **Status de maquinaria** no es un cálculo: lee la última posición ya
+  guardada en `agrotrack_hunter_estado_vivo` (tabla pequeña) y se refresca sola
+  cada minuto sin consultar el portal. Los reportes que sí calculan (eventos,
+  actividad, kilómetros, geocercas, detalle) esperan a «Calcular reporte».
