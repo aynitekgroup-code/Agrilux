@@ -34,22 +34,20 @@ const COLUMNAS = [
   { id: 'estado', label: 'Estado', numerica: false },
 ];
 
-/** «—» para hueco real; objeto Hunter con horas decimales → «10,27 h». */
+/** «—» para hueco real; objeto Hunter con horas decimales → «10.27 h».
+ *  El TDR de Pomalca exige punto decimal, no coma. */
 const texto = (v) => {
   if (v == null || v === '') return '—';
   if (typeof v === 'object') {
-    if (v.total_hours != null && v.total_hours !== '') return `${String(v.total_hours).replace('.', ',')} h`;
+    if (v.total_hours != null && v.total_hours !== '') return `${String(v.total_hours)} h`;
     if (v.maxSpeed != null && v.maxSpeed !== '') return String(v.maxSpeed);
     return '—';
   }
   return String(v);
 };
 
-/** «100.52 km» (Hunter) → «100,52 km» (es-PE), igual que el reporte de Zonar. */
-const distancia = (v) => {
-  const t = texto(v);
-  return t === '—' ? t : t.replace(/^(\d+)\.(\d+)/, '$1,$2');
-};
+/** «100.52 km» (Hunter) se conserva con punto decimal (TDR Pomalca). */
+const distancia = (v) => texto(v);
 
 const diaPeru = (v) => new Date(v).toLocaleDateString('es-PE', {
   timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric',

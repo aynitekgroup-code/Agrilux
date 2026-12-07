@@ -216,10 +216,14 @@ export function exportarTablaDiaExcel(filas, { dia = '', rangoTexto = '', geocer
  */
 export function exportarTablaExcel(nombreBase, filas, { columnas, modelo = '', fuente = 'Agrilux · datos agregados en SQL (RPC) o filas visibles de la tabla', criterio = [] } = {}) {
   if (!filas?.length) throw new Error('No hay filas para exportar.');
+  // Si el llamador no define columnas, se usan las claves de la primera fila:
+  // así una tabla plana nunca falla al exportar por olvidar el mapeo.
+  const cols = columnas?.length ? columnas : Object.keys(filas[0] || {}).map((k) => [k, k]);
+  if (!cols.length) throw new Error('No hay columnas para exportar.');
   const wb = XLSX.utils.book_new();
-  const datos = columnas.map(([, etiqueta]) => etiqueta);
+  const datos = cols.map(([, etiqueta]) => etiqueta);
   const ws = XLSX.utils.json_to_sheet(
-    filas.map((row) => Object.fromEntries(columnas.map(([key, etiqueta]) => [etiqueta, row[key] ?? ''])))
+    filas.map((row) => Object.fromEntries(cols.map(([key, etiqueta]) => [etiqueta, row[key] ?? ''])))
   );
   ws['!cols'] = datos.map((etiqueta) => ({ wch: Math.max(16, String(etiqueta).length + 4) }));
   XLSX.utils.book_append_sheet(wb, ws, 'Reporte');

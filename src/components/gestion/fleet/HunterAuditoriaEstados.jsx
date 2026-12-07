@@ -114,6 +114,9 @@ export default function HunterAuditoriaEstados({ empresaId }) {
         return fila;
       });
       await exportarTablaExcel('Agrilux_Hunter_auditoria_estados', objetos, {
+        // exportarTablaExcel exige el mapeo clave→etiqueta; las claves ya son
+        // las etiquetas de la tabla, así que se conservan tal cual.
+        columnas: Object.keys(objetos[0]).map((k) => [k, k]),
         modelo: 'Auditoría Hunter · oficial frente a cálculo GPS',
         criterio: [
           { Concepto: 'Fuente oficial', Detalle: 'Resumen original de Hunter 360 (Stop = detenido − ralentí).' },
