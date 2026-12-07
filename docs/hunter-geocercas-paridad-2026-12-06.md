@@ -291,3 +291,54 @@ logins nuevos al portal):
 MOTO140G (`4764427520`) del 05/12, tal como lo informa Hunter: `105.18 km`,
 motor `12.47 h`, movimiento `5h 22m`, ralentí `7h 6m 27s`, total `23h 59m 59s`,
 velocidad máxima `44 km/h` y promedio `19.97 km/h`.
+
+## 14. El panel caía en «Datos de demostración» con datos reales (07/12/2026)
+
+**Síntoma.** En la consola de flota, «Tiempo en cada lote» de Zonar salía con
+DESDE/HASTA **vacíos**, el botón «Calcular reporte» **deshabilitado** y ningún
+aviso; la consola entera mostraba «Datos de demostración» aunque
+`agrotrack_posiciones` tenía 1.443.095 filas (desde 12/01 hasta 07/12 17:13 UTC).
+
+**Causa raíz.** `agrotrack_periodo_flota` devuelve `registros = 0` **a
+propósito**: el script rápido (`scripts/agrotrack-periodo-flota-rapido-20261202.sql`)
+evita un `count(*)` sobre toda la tabla para que la RPC baje de 0,2–1,0 s en
+lugar de hacer timeout. Pero `cargarPanelFlota` usaba `if (!periodo.registros)`
+como señal de vacío, así que el panel entraba en `'vacio'`, `conDatosReales`
+quedaba en `false`, la página pasaba `periodo = null` a los módulos y
+`pendienteDeFecha` dejaba el botón deshabilitado.
+
+**Corrección** (`7f713ff`). El vacío se decide por las **fechas** del periodo
+(`desde`/`hasta`), no por el conteo. Además el aviso de «Datos reales» y el
+briefing omiten el número de posiciones cuando no viene, en vez de imprimir
+«0 posiciones». Test de regresión en `tests/panelFlota.test.mjs` (fallaba con el
+código anterior: `'vacio' !== 'real'`).
+
+**Verificado en producción** (07/12, `index-0RESQxfC.js`):
+
+- Consola: «Datos reales: 12 ene – 7 dic 2026 · 44 unidades» (sin «0 posiciones»).
+- «Tiempo en cada lote» Zonar: fechas precargadas 07/12 00:00–23:59, botón
+  **habilitado**, 16 filas con nombres de lote.
+- `RECORRIDO (KM)`, `PUNTOS` y `VEL. MÁX.` salen **«Sin dato»/«—»**: es lo que
+  devuelve `agrotrack_lotes_desde_visitas` (`null::numeric` en la línea 791 del
+  script) cuando se usa el respaldo guardado con toda la flota. No se inventa un
+  0; con una sola placa la consulta en vivo sí trae km.
+
+## 15. Tiempos medidos en producción (07/12/2026)
+
+| Reporte | Fuente | Alcance | Tiempo |
+| --- | --- | --- | --- |
+| Consola de flota (panel completo) | Zonar | 44 unidades | carga normal, banner de datos reales |
+| «Tiempo en cada lote» (1.er cálculo) | Zonar | 07/12, todas las unidades | **8 s** → 16 filas |
+| «Tiempo en cada lote» (filtro UNIDAD dentro del reporte) | Zonar | 1 unidad → todas | **1,1 s** → 16 filas |
+| «Visitas por geocerca» = tabla diaria (1.er cálculo) | Hunter | 80 unidades/días | **≈ 3 min**, con progreso «Consultando Hunter: N de 80» |
+| `agrotrack_lotes_desde_visitas` (una llamada) | Zonar | 07/12 | 0,54 s |
+
+Todas las lecturas ocurren **solo al pulsar «Calcular reporte»**; cambiar de
+módulo o de proveedor caduca la solicitud y hay que pedirlo de nuevo. Dentro de
+un reporte ya pedido, cambiar un filtro recalcula en ~1 s (Zonar) sin ocupar la
+cola de RPC del mapa.
+
+**Límites declarados (sin paridad):** la auditoría del 04/12 sigue en 0/21
+unidades con error ≤ 5 % y cobertura 46,4 %; no hay mapeo `equipo_id` Hunter ↔
+placa Zonar, así que no se puede cruzar ambas fuentes unidad por unidad. **No se
+promete margen del 5 % sin medirlo.**
