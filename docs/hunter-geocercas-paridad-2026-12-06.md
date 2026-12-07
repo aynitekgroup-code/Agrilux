@@ -104,6 +104,12 @@ principalmente por las posiciones ausentes (huecos > 10 min), no por el orden
 de los estados. Con esta cobertura **no se puede afirmar paridad ni prometer
 un margen del 5 %**.
 
+Estas cifras corresponden a las 16 unidades que tenían resumen y puntos antes
+de recuperar el 06/12. Con la RPC de auditoría y las 5 unidades recuperadas,
+el mismo 04/12 deja **21 comparables** y los resultados empeoran, no mejoran
+(ver §8): 0 de 21 con diferencia agregada ≤ 5 % y 21 de 21 con algún estado
+por encima del 50 %.
+
 ## 6. Hunter y Zonar no comparten unidades
 
 `agrotrack_hunter_estado_vivo` tiene 80 unidades y `zonar_eventos_oficiales`
@@ -126,7 +132,37 @@ estaría inventando una correspondencia que los datos no tienen.
 4. Repetir la comparación oficial vs calculado en varios días cerrados y
    publicar el margen medido, no uno supuesto.
 
-## 5. Límites que deben mostrarse al usuario
+## 8. Auditoría Hunter en la interfaz
+
+Nuevo reporte **Hunter 360 → Auditoría de cálculo GPS vs Hunter**, con la misma
+estructura que la auditoría de Zonar. Se apoya en
+`scripts/agrotrack-hunter-auditoria.sql`, ejecutado en producción el 06/12/2026:
+
+- `agrotrack_hunter_hms(texto)` convierte `"20h 35m 2s"` a segundos.
+- `agrotrack_hunter_auditoria_flota(empresa, día, equipo)` devuelve, por
+  unidad: oficial (Stop = detenido − ralentí), calculado por posiciones,
+  cobertura, huecos y dos banderas (`tiene_resumen`, `resumen_valido`).
+
+Solo lee `agrotrack_hunter_posiciones`, `agrotrack_hunter_reportes` y
+`agrotrack_hunter_estado_vivo`; no inicia sesión en el portal. El cálculo se
+ejecuta únicamente al pulsar **«Calcular reporte»**.
+
+Pruebas reales (hora Perú):
+
+| Día | Unidades | Resumen guardado | Resumen válido | Con cálculo (≥ 2 puntos) | Cobertura promedio* |
+|---|---:|---:|---:|---:|---:|
+| 04/12/2026 | 80 | 25 | 21 (4 de duración cero) | 68 | 51,2 % |
+| 05/12/2026 | 80 | 0 | 0 | 68 | 23,4 % |
+
+\* Promedio sobre las unidades con al menos dos puntos. El 05/12 tiene 10.539
+posiciones de 68 equipos y ningún resumen oficial.
+
+Resultado del 04/12 en las 21 unidades comparables: **0 con diferencia
+agregada del día ≤ 5 %**, **21 con algún estado por encima del 50 %**;
+Stop dentro del 5 % en 0, Idle en 6 y Drive en 0. La brecha sigue siendo la
+cobertura, no la fórmula: los huecos de más de 10 min no se reparten.
+
+## 9. Límites que deben mostrarse al usuario
 
 - Una geocerca se asigna por prioridad lote > oficina > distrito; si dos
   polígonos se solapan, el reporte no muestra ambos.
@@ -141,4 +177,8 @@ estaría inventando una correspondencia que los datos no tienen.
 - **Status de maquinaria** no es un cálculo: lee la última posición ya
   guardada en `agrotrack_hunter_estado_vivo` (tabla pequeña) y se refresca sola
   cada minuto sin consultar el portal. Los reportes que sí calculan (eventos,
-  actividad, kilómetros, geocercas, detalle) esperan a «Calcular reporte».
+  actividad, kilómetros, geocercas, detalle y auditoría) esperan a
+  «Calcular reporte».
+- La auditoría Hunter no compara contra Zonar: no existe mapeo entre
+  `equipo_id` y placa. Su comparación es, dentro de Hunter, resumen oficial
+  frente a cálculo propio.

@@ -7,6 +7,7 @@ export const GRUPOS = [
     ['hunter-kilometros', 'Kilómetros diarios por unidad · Hunter 360'],
     ['hunter-actividad', 'Reporte de actividad'],
     ['hunter-eventos', 'Eventos resumidos (Stop / Idle / Drive)'],
+    ['hunter-comparacion', 'Auditoría de cálculo GPS vs Hunter'],
     ['hunter-status', 'Status de maquinaria'],
     ['hunter-sin-reportar', 'Unidades sin reportar'],
     ['hunter-geocercas', 'Estado por geocerca'],
