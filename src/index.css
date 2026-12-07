@@ -170,6 +170,45 @@ body::before {
   background: transparent;
   transform: rotate(45deg);
 }
+/* El repartidor mueve el rótulo arriba/abajo/izquierda si su lado derecho
+   está ocupado; la flecha usa el color del texto (blanco sobre satélite). */
+.fleet-unidad-label.leaflet-tooltip-top::before,
+.fleet-unidad-label.leaflet-tooltip-bottom::before,
+.fleet-unidad-label.leaflet-tooltip-left::before {
+  display: block;
+  width: 8px;
+  height: 8px;
+  margin: 0;
+  background: transparent;
+  border: 0;
+}
+.fleet-unidad-label.leaflet-tooltip-top::before {
+  top: auto;
+  bottom: -5px;
+  left: 50%;
+  margin-left: -4px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+.fleet-unidad-label.leaflet-tooltip-bottom::before {
+  top: -5px;
+  bottom: auto;
+  left: 50%;
+  margin-left: -4px;
+  border-top: 1px solid currentColor;
+  border-left: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+.fleet-unidad-label.leaflet-tooltip-left::before {
+  top: 50%;
+  right: -5px;
+  left: auto;
+  margin-top: -4px;
+  border-top: 1px solid currentColor;
+  border-right: 1px solid currentColor;
+  transform: rotate(45deg);
+}
 
 /* Sobre la imagen satelital, las etiquetas conservan un contraste uniforme
    sin alterar la apariencia de la vista de calle. */
