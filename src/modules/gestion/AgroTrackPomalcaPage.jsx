@@ -687,8 +687,6 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
             ]}
             nota="La Consola principal conserva su indicador demostrativo de combustible mientras no haya fuente real (así se pidió)."
           />
-          {/* El módulo "Combustible" vive al final (aún sin fuente real). */}
-          <ModulesOverview modulos={['combustible']} selectedId="combustible" onSelect={() => {}} />
         </div>
       ) : null}
 
