@@ -216,3 +216,72 @@ primera fila si no se las pasan, y la auditoría las envía explícitamente.
 Verificado en producción el 06/12/2026: el archivo de auditoría del 04/12 tiene
 80 filas y 21 columnas (`Unidad` … `Lectura`), y el de actividad exporta
 `100.52` km y `10.27 h` con punto decimal.
+
+## 11. Reportes de geocercas solo bajo solicitud (07/12/2026)
+
+Pedido del cliente: «los reportes de geocercas tienen que ser rápidos de cargar,
+rápidos de filtrar y solo ejecutarse cuando se les solicitan… si van a poner
+que Agrilux calcule las geocercas automáticamente de todas las unidades van a
+saturar la plataforma».
+
+Antes, al abrir la pantalla o cambiar de módulo varios efectos lanzaban la
+consulta solos. Ahora **ningún módulo de geocercas consulta nada hasta que el
+usuario pulsa «Calcular reporte»**:
+
+| Módulo | Antes | Ahora |
+| --- | --- | --- |
+| Tabla diaria | cargaba sola al montar | botón «Calcular reporte» (o el de la página en Hunter) |
+| Entradas y salidas | en Zonar esperaba el botón; en Hunter entraba solo | un solo botón en ambos |
+| Tiempo en cada lote | efecto sin puerta (tabla y tabla dinámica) | «Calcular reporte» + aviso mientras no se pida |
+| Visitas por geocerca | efecto sin puerta | «Calcular reporte» + aviso mientras no se pida |
+| Catálogo y detalle | dependían del botón de la página | igual: la página vuelve a pedirlo al cambiar de módulo |
+
+Comportamiento común (el mismo de `useSolicitudReporte` en el resto de
+reportes):
+
+- **cambiar de módulo caduca la solicitud**: hay que pedirlo otra vez;
+- **cambiar la fecha, la agrupación o un filtro NO lanza una consulta**: se
+  muestra el aviso «El rango cambió; pulsa Calcular reporte» y los resultados
+  anteriores siguen visibles hasta que se pida de nuevo;
+- en Hunter el botón de la página (`hunterGeocercasSolicitado`) vale como la
+  única solicitud: la tarjeta se aprovecha de ella y no pide un segundo clic;
+- `obtenerPeriodoHunter` (mín/máx de fechas) sigue leyéndose al abrir, porque
+  es un par de agregados sobre una tabla ya guardada y sin él el selector de
+  fechas no sabría qué rango existe; no calcula geocercas.
+
+En Zonar la tabla diaria y las visitas siguen leyendo datos ya guardados; el
+único cálculo pesado que queda (visitas que falten) también espera al botón.
+
+## 12. Etiquetas de unidad y área, no códigos internos
+
+«Nadie conoce las unidades por su código, pongan la placa o área… al usuario
+le dejarían mala impresión.»
+
+- `useFiltroUnidadGrupo` devuelve `etiquetaUnidad()`: en **Hunter** traduce el
+  `equipo_id` a la unidad (placa) que el usuario reconoce; en **Zonar** devuelve
+  la placa, sin tocar nada.
+- Desplegable de unidades: en Hunter muestra `MOTO140G` en vez de
+  `4764427520 - MOTO140G`.
+- Tablas: tabla diaria (matriz y detalle), tiempo en cada lote (fila y filtro),
+  visitas por geocerca y el contexto que se manda a la IA usan la unidad.
+- Encabezados: «Unidad» cuando la fuente es Hunter, «Placa» en Zonar.
+- Excel: hoja Data, hoja Resumen Geocer, tabla dinámica de lotes y detalle de
+  visitas exportan la unidad; el identificador queda como clave interna.
+- `HunterReports` (detalle por unidad) ya no imprime `Equipo: <número>`.
+
+## 13. Recuperación del 05/12/2026
+
+El cron de las 6:30 a. m. del 05/12 no dejó ningún resumen (0 de 80). Se
+recuperó el 07/12 invocando `hunter-recupera-dia` en lotes de 5 con el mismo
+`x-cron-secret` que pg_cron ya tenía guardado (sin leer secretos ni hacer
+logins nuevos al portal):
+
+| Fecha | Reportes | Equipos |
+| --- | --- | --- |
+| 04/12 | 25 | 25 |
+| 05/12 | **80** | **80** |
+| 06/12 | 80 | 80 |
+
+MOTO140G (`4764427520`) del 05/12, tal como lo informa Hunter: `105.18 km`,
+motor `12.47 h`, movimiento `5h 22m`, ralentí `7h 6m 27s`, total `23h 59m 59s`,
+velocidad máxima `44 km/h` y promedio `19.97 km/h`.
