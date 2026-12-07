@@ -251,6 +251,11 @@ export default function HunterReportesEquivalentes({ empresaId, tipo }) {
   );
   const { filasVistas, expandido, alternar, total } = useLimiteFilas(filasOrdenadas);
   const totales = useMemo(() => totalesReporte(filasFiltradas, columnas), [filasFiltradas, columnas]);
+  // Filas con al menos una métrica numérica: las que realmente suman al pie.
+  const filasConDato = useMemo(
+    () => filasOrdenadas.filter((f) => columnas.some((c) => c.total && typeof f[c.key] === 'number')).length,
+    [filasOrdenadas, columnas],
+  );
 
   const cobertura = useMemo(() => {
     if (!resultado) return null;
@@ -370,7 +375,8 @@ export default function HunterReportesEquivalentes({ empresaId, tipo }) {
               {filasOrdenadas.length > 0 && <tfoot>
                 <tr className="bg-slate-50 font-bold text-slate-700">
                   <td className="px-3 py-2.5" colSpan={Math.min(3, columnas.length)}>
-                    Totales de {filasOrdenadas.length} fila{filasOrdenadas.length === 1 ? '' : 's'}
+                    Totales de {filasConDato} fila{filasConDato === 1 ? '' : 's'} con dato
+                    {filasConDato !== filasOrdenadas.length ? ` · ${filasOrdenadas.length} en total` : ''}
                   </td>
                   {columnas.slice(Math.min(3, columnas.length)).map((c) => <td key={c.key} className="px-3 py-2.5 text-right tabular-nums">
                     {c.total ? formatearCeldaReporte(c.tipo, totales[c.key], { formatearHMS }) : '—'}
