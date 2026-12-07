@@ -84,3 +84,13 @@ export function lecturaAuditoriaHunter(fila) {
   if (fila.cobertura.noRespaldadoSeg > 0) return 'Incluye huecos sin respaldo';
   return 'Comparación disponible';
 }
+
+/**
+ * Un estado solo se muestra calculado si hay al menos dos instantes.
+ * Sin ellos, 0 s sería una medición falsa: se devuelve «—».
+ */
+export function estadoVisibleAuditoria(fila, estado) {
+  if (!estado) return estado;
+  if (fila?.cobertura?.puntos >= 2) return estado;
+  return { ...estado, calculado: null, diferenciaSeg: null, diferenciaPct: null };
+}

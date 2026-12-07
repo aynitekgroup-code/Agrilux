@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 import { calcularAuditoriaHunter } from '../../../lib/hunterAuditoria';
-import { CAMPOS_AUDITORIA, lecturaAuditoriaHunter } from '../../../lib/hunterAuditoriaPuro';
+import { CAMPOS_AUDITORIA, estadoVisibleAuditoria, lecturaAuditoriaHunter } from '../../../lib/hunterAuditoriaPuro';
 import { formatearHMS } from '../../../lib/agrotrackEventosResumidos';
 import { hoyLima } from './reportesComunes';
 
@@ -103,7 +103,7 @@ export default function HunterAuditoriaEstados({ empresaId }) {
           'Huecos >10 min': f.cobertura.huecosLargos,
         };
         for (const [clave, etiqueta] of [['stop', 'Stop'], ['idle', 'Idle'], ['drive', 'Drive']]) {
-          const c = f.estados[clave];
+          const c = estadoVisibleAuditoria(f, f.estados[clave]);
           fila[`${etiqueta} Hunter`] = c.oficial == null ? '—' : hora(c.oficial);
           fila[`${etiqueta} Agrilux`] = hora(c.calculado);
           fila[`${etiqueta} Δ`] = c.diferenciaSeg == null ? '—' : `${c.diferenciaSeg >= 0 ? '+' : '−'}${hora(Math.abs(c.diferenciaSeg))}`;
@@ -184,7 +184,7 @@ export default function HunterAuditoriaEstados({ empresaId }) {
             <td className="px-2 py-2">{f.cobertura.puntos ? `${hora(f.cobertura.tramoCortoSeg)} (${f.cobertura.coberturaPct} %)` : '—'}</td>
             <td className="px-2 py-2">{f.cobertura.puntos ? `${hora(f.cobertura.noRespaldadoSeg)} · ${f.cobertura.huecosLargos} huecos` : '—'}</td>
             {CAMPOS_AUDITORIA.map(([k]) => {
-              const c = f.estados[k];
+              const c = estadoVisibleAuditoria(f, f.estados[k]);
               return <td key={k} className={`px-2 py-2 tabular-nums ${c.diferenciaPct > 50 ? 'bg-rose-50 font-semibold text-rose-800' : ''}`}>
                 {`${hora(c.oficial)} / ${hora(c.calculado)} / ${textoDelta(c)}`}
               </td>;

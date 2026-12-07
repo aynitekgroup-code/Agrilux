@@ -161,6 +161,8 @@ Resultado del 04/12 en las 21 unidades comparables: **0 con diferencia
 agregada del día ≤ 5 %**, **21 con algún estado por encima del 50 %**;
 Stop dentro del 5 % en 0, Idle en 6 y Drive en 0. La brecha sigue siendo la
 cobertura, no la fórmula: los huecos de más de 10 min no se reparten.
+Una unidad con menos de dos instantes muestra «—» en la columna calculada,
+nunca `00:00:00`, porque no hubo tramo que medir.
 
 ## 9. Límites que deben mostrarse al usuario
 

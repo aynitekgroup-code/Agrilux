@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DIA_SEGUNDOS,
   compararFilaAuditoriaHunter,
+  estadoVisibleAuditoria,
   lecturaAuditoriaHunter,
 } from '../src/lib/hunterAuditoriaPuro.js';
 
@@ -118,4 +119,21 @@ test('un solo punto no acredita tramos', () => {
 
 test('rechaza una fila sin equipo', () => {
   assert.throws(() => compararFilaAuditoriaHunter(null), /sin equipo/);
+});
+
+test('sin dos puntos no se muestra un cálculo de 0 s como medición', () => {
+  const f = compararFilaAuditoriaHunter({ ...filaBase, puntos: '1', observado_seg: '0', huecos_largos: '0' });
+  const visible = estadoVisibleAuditoria(f, f.estados.stop);
+  assert.equal(visible.calculado, null);
+  assert.equal(visible.diferenciaSeg, null);
+  assert.equal(visible.diferenciaPct, null);
+  // El oficial sigue disponible: solo se oculta el cálculo sin base.
+  assert.equal(visible.oficial, 49039);
+});
+
+test('con dos o más puntos el cálculo se muestra tal cual', () => {
+  const f = compararFilaAuditoriaHunter(filaBase);
+  const visible = estadoVisibleAuditoria(f, f.estados.stop);
+  assert.equal(visible.calculado, 354);
+  assert.equal(visible.diferenciaSeg, 354 - 49039);
 });
