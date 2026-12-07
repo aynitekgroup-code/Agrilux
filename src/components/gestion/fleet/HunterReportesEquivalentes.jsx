@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { hoyLima } from './reportesComunes';
-import { resumenHunterSinDuracion } from '../../../lib/hunterResumenDisponible';
+import { estadosResumenHunter, resumenHunterSinDuracion } from '../../../lib/hunterResumenDisponible';
+import { formatearHMS } from '../../../lib/agrotrackEventosResumidos';
 
 const texto = (v) => v == null || v === '' ? '—' : typeof v === 'object' ? String(v.total_hours ?? v.maxSpeed ?? '—') : String(v);
 const fecha = (v) => new Date(v).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'short' });
@@ -87,9 +88,16 @@ export default function HunterReportesEquivalentes({ empresaId, tipo }) {
       const base = [r.unidad || r.equipo_id, resultado.porArea.get(String(r.equipo_id)) || '—', `${fecha(r.desde)} – ${fecha(r.hasta)}`];
       if (resumenHunterSinDuracion(r.resumen)) return [...base, ...Array(config.columnas.length - base.length).fill('—')];
       if (tipo === 'eventos') {
-        // Estacionado no se identifica como Stop oficial; Hunter puede tener
-        // categorías solapadas. No transformarlas en Stop/Idle/Drive.
-        return [...base, '—', '—', '—', '—'];
+        // Hunter informa detenido, ralentí y movimiento. La equivalencia
+        // Stop = detenido − ralentí, Idle = ralentí, Drive = movimiento se
+        // verificó contra el total del propio resumen; si no cuadra, «—».
+        const estados = estadosResumenHunter(r.resumen);
+        if (!estados) return [...base, '—', '—', '—', '—'];
+        return [...base,
+          formatearHMS(estados.stop),
+          formatearHMS(estados.idle),
+          formatearHMS(estados.drive),
+          formatearHMS(estados.total)];
       }
       return [...base, texto(r.resumen?.distancia), r.resumen?.motor?.total_hours != null ? `${texto(r.resumen.motor)} h` : '—', texto(r.resumen?.movimiento), texto(r.resumen?.ralenti), texto(r.resumen?.velocidad_maxima), texto(r.resumen?.alertas)];
     });
@@ -111,7 +119,7 @@ export default function HunterReportesEquivalentes({ empresaId, tipo }) {
     <p className="text-sm text-slate-600">Datos de resúmenes originales de Hunter guardados en Agrilux; no se consulta Zonar. Se muestran únicamente períodos completos guardados.</p>
     <p role="note" className="rounded bg-amber-50 p-2 text-xs text-amber-900">La cobertura de resúmenes puede ser incompleta: una fila ausente no significa cero ni que la máquina no trabajó. Para pagos se requieren partes de campo validados.</p>
     <p className="text-xs text-slate-600">Un resumen Hunter con duración total cero no acredita datos del período; se muestra sin métricas en vez de interpretarlo como inactividad.</p>
-    {tipo === 'eventos' && <p className="text-xs text-amber-800">Hunter no proporciona aquí un cierre Stop / Idle / Drive equivalente al de Zonar. No se convierten sus categorías solapadas ni se presentan estimaciones como valores oficiales.</p>}
+    {tipo === 'eventos' && <p className="text-xs text-amber-800">Equivalencia Hunter: Stop = detenido − ralentí; Idle = ralentí; Drive = movimiento. Son campos del resumen original de Hunter, no una estimación por posiciones; si la suma no cuadra con el total, se muestra «—».</p>}
     <div className="flex flex-wrap items-end gap-3 text-sm">
       {tipo !== 'kilometros' && <label>Desde (Perú)<input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className="block rounded border p-2" /></label>}
       <label>{tipo === 'kilometros' ? 'Último día de la semana' : 'Hasta (Perú)'}<input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} className="block rounded border p-2" /></label>
