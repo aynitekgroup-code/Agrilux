@@ -83,7 +83,7 @@ export function armarContextoBriefing({
 
   const cabecera = `BRIEFING DE FLOTA
 Empresa: ${empresa || 'no indicada'}
-Periodo cargado: ${rango}${periodo?.unidades != null ? ` · ${periodo.unidades} unidades · ${periodo.registros || 0} posiciones` : ''}
+Periodo cargado: ${rango}${periodo?.unidades != null ? ` · ${periodo.unidades} unidades${periodo.registros > 0 ? ` · ${periodo.registros} posiciones` : ''}` : ''}
 
 TOTALES
 Unidades: ${totalUnidades} · Recorrido acumulado: ${num(totales.km)} km · Sin conexión: ${totales.sinConexion}

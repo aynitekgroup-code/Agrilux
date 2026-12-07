@@ -381,7 +381,8 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
                   Datos reales: {formatearRango(panel.periodo?.desde, panel.periodo?.hasta)}
                 </p>
                 <p className="text-xs text-emerald-700 mt-0.5 leading-relaxed">
-                  {panel.periodo?.unidades} unidades · {panel.periodo?.registros} posiciones de public.agrotrack_posiciones.
+                  {panel.periodo?.unidades} unidades
+                  {panel.periodo?.registros > 0 ? ` · ${panel.periodo.registros} posiciones` : ''} de public.agrotrack_posiciones.
                   Combustible, conductor y temperatura siguen sin fuente real (demo / sin datos).
                 </p>
               </div>

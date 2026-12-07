@@ -515,7 +515,10 @@ export async function cargarPanelFlota(empresaId) {
   }
   try {
     const periodo = await obtenerPeriodoFlota(empresaId);
-    if (!periodo.registros) {
+    // El vacío se decide por las fechas del periodo, no por `registros`: la RPC
+    // rápida devuelve `registros = 0` a propósito (evita un count sobre toda la
+    // tabla) y usarlo como señal dejaba el panel en "demo" con datos reales.
+    if (!periodo.desde && !periodo.hasta) {
       return { estado: 'vacio', periodo: null, unidades: [], alertas: [], error: null };
     }
     // Se toma como referencia el ultimo dato real (no el reloj del navegador),
