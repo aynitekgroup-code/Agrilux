@@ -213,3 +213,6 @@ También se corrigió el export de la **Auditoría Hunter**: `exportarTablaExcel
 exige el mapeo de columnas y la llamada no lo enviaba, por lo que el botón
 «Descargar Excel» fallaba. Ahora `exportarTablaExcel` deriva las columnas de la
 primera fila si no se las pasan, y la auditoría las envía explícitamente.
+Verificado en producción el 06/12/2026: el archivo de auditoría del 04/12 tiene
+80 filas y 21 columnas (`Unidad` … `Lectura`), y el de actividad exporta
+`100.52` km y `10.27 h` con punto decimal.
