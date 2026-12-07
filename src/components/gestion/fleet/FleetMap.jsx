@@ -3203,17 +3203,27 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
             );
           })}
           {/* FASE 3.8: controles flotantes del mapa (leyenda, ficha, satélite, JARVIS). */}
-          {fuentePosiciones === 'real' && empresaId ? (
-            <ControlCapaPaso
-              activo={capaPasoActiva}
-              onToggle={() => setCapaPasoActiva((valor) => !valor)}
-              resumen={resumenPasoDia}
-              cargando={Boolean(capaPaso?.cargando)}
-              error={capaPaso?.error || ''}
-              onRecargar={() => setCapaPasoVersion((n) => n + 1)}
-            />
+          {(fuentePosiciones === 'real' && empresaId) || (geofences.length > 0 && mostrarLeyendaGeocercas) ? (
+            <div className="pointer-events-none absolute bottom-3 left-3 z-[1100] flex max-w-[260px] flex-col items-start gap-2">
+              {fuentePosiciones === 'real' && empresaId ? (
+                <div className="pointer-events-auto">
+                  <ControlCapaPaso
+                    activo={capaPasoActiva}
+                    onToggle={() => setCapaPasoActiva((valor) => !valor)}
+                    resumen={resumenPasoDia}
+                    cargando={Boolean(capaPaso?.cargando)}
+                    error={capaPaso?.error || ''}
+                    onRecargar={() => setCapaPasoVersion((n) => n + 1)}
+                  />
+                </div>
+              ) : null}
+              {geofences.length > 0 && mostrarLeyendaGeocercas ? (
+                <div className="pointer-events-auto">
+                  <LeyendaGrupos geofences={geofences} />
+                </div>
+              ) : null}
+            </div>
           ) : null}
-          {geofences.length > 0 && mostrarLeyendaGeocercas ? <LeyendaGrupos geofences={geofences} /> : null}
           <ControlVistaSatelite satelite={vistaSatelite} onToggle={() => setVistaSatelite((valor) => !valor)} />
           <FichaGeocerca
             geocerca={selectedGeofence}
