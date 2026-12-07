@@ -186,3 +186,31 @@ puntos, no sobre las 80.
 - La auditoría Hunter no compara contra Zonar: no existe mapeo entre
   `equipo_id` y placa. Su comparación es, dentro de Hunter, resumen oficial
   frente a cálculo propio.
+
+## 10. Paridad de controles en actividad Hunter
+
+Al 06/12/2026 el reporte **Actividad · Hunter 360** replica los controles del
+reporte de Zonar:
+
+- filtro por unidad o grupo (grupos de `agrotrack_hunter_grupos`, solo lectura);
+- búsqueda por unidad o área;
+- orden por cualquier columna (texto ascendente; números descendente al
+  cambiar de columna, con los vacíos siempre al final);
+- totales al pie sobre todas las filas filtradas, no solo las 15 visibles;
+- vista inicial de 15 filas con «Ver más»;
+- hora de generación y aviso de que solo se consulta al solicitarlo;
+- línea de cobertura: cuántas unidades del padrón tienen al menos un resumen y
+  cuántas no. En un día cerrado, las que no tienen resumen se listan con la
+  etiqueta **Sin resumen** y métricas «—»; no se omiten ni se muestran como
+  cero.
+
+Los valores siguen siendo el resumen original de Hunter. La columna «Horas
+prendido» usa las horas decimales de Hunter con punto decimal (TDR Pomalca);
+«Hora de viaje» y «Ralentí» se muestran en hh:mm:ss. Los totales suman solo
+celdas con dato: un «—» no se convierte en 0.
+
+También se corrigió el export de la **Auditoría Hunter**: `exportarTablaExcel`
+exige el mapeo de columnas y la llamada no lo enviaba, por lo que el botón
+«Descargar Excel» fallaba. Ahora `exportarTablaExcel` deriva las columnas de la
+primera fila si no se las pasan, y la auditoría las envía explícitamente.
+
