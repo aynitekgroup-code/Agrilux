@@ -13,11 +13,11 @@ Fuente: documento `TDR_Suministro, instalación y monitoreo de Equipos GPS para 
 
 ## Hallazgos
 
-1. La tabla diaria Hunter usa `hunter-recorrido` por cada unidad y día, con hasta tres intentos: no lee visitas ya guardadas y puede tardar muchos minutos. La solicitud inicial es manual; con la corrección local, cambiar la fecha no lanza una nueva consulta hasta pulsar Actualizar.
-2. Para Hunter, el cálculo de la tabla es una **estimación entre puntos**, no un reporte oficial de entradas/salidas exactas ni evidencia suficiente para pagos. No hay que presentar posiciones ausentes como inactividad.
-3. El módulo de Geocercas Hunter todavía no ofrece los mismos submódulos que Zonar: faltan entradas y salidas, tiempo por lote, visitas y catálogo en ese selector. La tabla Hunter tiene además limitación a días completos; las horas parciales deben implementarse y verificarse antes de habilitarse.
-4. Actividad y kilómetros Hunter dependen de resúmenes guardados cuya cobertura para el 04/12 aún era incompleta en la última consulta. Eventos Stop/Idle/Drive carece de un cierre Hunter equivalente verificado. No afirmar paridad de reportes.
-5. Hay pantallas y formatos que usan coma decimal localizada; el TDR pide **punto**. Se requiere auditar pantalla y exportaciones por reporte; no se ha validado cumplimiento general.
+1. La **tabla diaria** Hunter sigue usando `hunter-recorrido` por cada unidad y día, con hasta tres intentos: no lee visitas ya guardadas y puede tardar muchos minutos. La solicitud inicial es manual; cambiar la fecha no lanza una nueva consulta hasta pulsar Actualizar. Los demás reportes de geocercas ya usan las posiciones guardadas en `agrotrack_hunter_posiciones`.
+2. Para Hunter, el cálculo de geocercas es una **estimación entre puntos**, no un reporte oficial de entradas/salidas exactas ni evidencia suficiente para pagos. No hay que presentar posiciones ausentes como inactividad.
+3. **Actualizado al 06/12/2026:** el selector Geocercas → Hunter 360 ya ofrece entradas y salidas, tiempo por lote, visitas, catálogo y detalle por unidad, con las mismas columnas que Zonar. Verificado en producción con el día cerrado 05/12: 1.171 entradas, 1.118 salidas, 54 unidades, 872 visitas y 79 lotes. La tabla diaria mantiene la limitación a días completos.
+4. Actividad y kilómetros Hunter dependen de resúmenes guardados. La cobertura medida es insuficiente: 04/12 con 60 de 80 unidades sin resumen; 05/12 con 80 de 80 sin resumen pese a 10.539 posiciones. Eventos Stop/Idle/Drive sigue sin un cierre Hunter equivalente verificado. No afirmar paridad de reportes ni horas pagables.
+5. `numero()` usa `es-PE` y muestra punto decimal (p. ej. `1,234.5`); falta auditar una por una todas las pantallas y exportaciones, no solo este formateador.
 6. La recuperación diaria programada en producción debe revisarse: el trabajo llamado recuperación apunta a `hunter-muestreo`. No habilitar descarga completa sin una política de carga, control de concurrencia y auditoría de faltantes.
 7. No se ha demostrado desde esta revisión que Hunter cumpla todos los filtros por unidad/grupo/área/geocerca, todos los enlaces al mapa, rango configurable de recepción 30–120 segundos, ni costo de ralentí. Se requiere prueba funcional por proveedor y datos.
 
