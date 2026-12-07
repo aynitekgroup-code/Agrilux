@@ -37,6 +37,9 @@ Resultados del 05/12/2026:
   reporte** (69,9 % del tiempo dentro de geocerca).
 - **Catálogo de geocercas y rutas:** renderiza el mismo esquema modular que
   Zonar para ambos proveedores.
+- **Detalle por unidad:** al elegirlo solo aparece el aviso «La consulta a
+  Hunter se ejecuta únicamente al solicitarla» y el botón «Calcular reporte».
+  No se consulta el portal hasta pulsarlo.
 
 Corrección aplicada durante la verificación: en la tabla dinámica de lotes,
 las divisiones y los totales mostraban `0.0 km` y `0 puntos` cuando Hunter no
@@ -57,23 +60,66 @@ El 05/12 existen 10.539 posiciones de 68 equipos, pero **ningún resumen
 oficial**. Por eso los reportes de geocercas se calculan con posiciones y no
 con el cierre del proveedor. El 04/12 solo 20 unidades tienen resumen.
 
-## 4. Contraste con Zonar
+## 4. Eventos resumidos (Stop / Idle / Drive) de Hunter
 
-`zonar_eventos_oficiales` del 05/12: 40 unidades, 2.868.463 s detenido,
-196.170 s en ralentí, 391.327 s en movimiento y 3.455.960 s totales.
+El resumen original de Hunter trae `detenido`, `ralenti`, `movimiento` y
+`total`. La equivalencia que se muestra es:
 
-No es posible todavía comparar Stop/Idle/Drive Hunter contra ese cierre porque
-Hunter no guardó resúmenes para ese día. Las horas por geocerca de Hunter son
-una **deducción desde posiciones**, no un estado observado, y los 983 h sin
-reporte no son actividad ni horas pagables. Antes de declarar paridad falta:
+- **Stop** = `detenido − ralentí`
+- **Idle** = `ralentí`
+- **Drive** = `movimiento`
 
-1. Desplegar `hunter-recupera-dia` y ejecutar la recuperación escalonada de
-   resúmenes faltantes (el cron actual llamado «recupera-día» apunta a
-   `hunter-muestreo`; ver `docs/pomalca-despliegue-pendiente.md`).
-2. Comparar por unidad y día el resumen Hunter con una exportación privada
-   del portal, incluyendo un día con más de 1.000 puntos.
-3. Repetir la comparación de estados con el mismo día cerrado en ambos
-   proveedores.
+No es una estimación por posiciones: son campos del resumen guardado. Antes de
+mostrar la fila se comprueba que `detenido + movimiento = total` (±2 s); si no
+cuadra o falta un campo, la fila muestra «—» en lugar de repartir el tiempo.
+
+Verificado en producción (build `AgroTrackPomalcaPage-BMlcSpkh.js`) con el día
+cerrado **04/12/2026**: 20 filas, 16 con métricas y 4 con duración cero
+mostradas como «—». Ejemplo: `BYQ-745` → Stop 13:37:19, Idle 06:57:43,
+Drive 03:24:57, Total 23:59:59.
+
+## 5. Comparación oficial Hunter vs cálculo por posiciones
+
+Para el mismo 04/12 se calculó Stop/Idle/Drive desde
+`agrotrack_hunter_posiciones` (apagado = ignición falsa; ralentí = encendida y
+≤ 5 km/h; viaje = encendida y > 5 km/h; tramos > 600 s descartados) y se
+comparó unidad por unidad con el resumen oficial de Hunter:
+
+| Métrica | Resultado |
+|---|---|
+| Unidades comparables | 16 |
+| Cobertura de posiciones | mín. 2,5 % · prom. 47,8 % · máx. 89,8 % del día |
+| Stop dentro del 5 % | **0 de 16** |
+| Idle dentro del 5 % | 6 de 16 |
+| Drive dentro del 5 % | 1 de 16 |
+| Stop con diferencia > 50 % | **16 de 16** |
+
+Ejemplo: `A9U-906` tiene Stop oficial 69.043 s y calculado 473 s; `BTW-786`
+tiene Drive oficial 15.742 s y calculado 13.201 s. La diferencia se explica
+principalmente por las posiciones ausentes (huecos > 10 min), no por el orden
+de los estados. Con esta cobertura **no se puede afirmar paridad ni prometer
+un margen del 5 %**.
+
+## 6. Hunter y Zonar no comparten unidades
+
+`agrotrack_hunter_estado_vivo` tiene 80 unidades y `zonar_eventos_oficiales`
+41 placas (días 02–05/12); la intersección de identificadores es **0**. Por eso
+no existe una comparación Hunter contra Zonar máquina por máquina: la
+comparación verificable es, dentro de cada proveedor, **cierre oficial vs
+cálculo propio**. Cualquier tabla que enfrente ambos proveedores por placa
+estaría inventando una correspondencia que los datos no tienen.
+
+## 7. Qué falta para declarar paridad
+
+1. Desplegar `hunter-recorrida-dia` y recuperar solo los resúmenes faltantes
+   (el cron llamado «recupera-día» apunta a `hunter-muestreo`; ver
+   `docs/pomalca-despliegue-pendiente.md`).
+2. Elevar la cobertura de posiciones antes de comparar estados: el 05/12 hubo
+   2.615 intervalos de más de 10 min (46 %).
+3. Comparar el resumen Hunter con una exportación privada del portal,
+   incluyendo un día con más de 1.000 puntos.
+4. Repetir la comparación oficial vs calculado en varios días cerrados y
+   publicar el margen medido, no uno supuesto.
 
 ## 5. Límites que deben mostrarse al usuario
 
