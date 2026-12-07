@@ -71,15 +71,23 @@ Probar con **dos cuentas reales de prueba** miembros de Pomalca:
 
 ## 4. Recuperación y contraste de Hunter
 
-**Comprobación en producción:** `agrilux-hunter-recupera-dia` figura activo a
-las 11:30 UTC, pero su URL apunta a `hunter-muestreo`, no a
-`hunter-recupera-dia`. Su nombre y horario no prueban que recupere el día
-anterior. No anunciar la recuperación automática como instalada.
+**Estado verificado al 06/12/2026:** la función `hunter-recupera-dia` fue
+desplegada desde el panel de Supabase con `soloResumenesFaltantes: true`. Si
+el lote ya tiene resumen, no inicia sesión en Hunter y lo informa en
+`omitidas`. Prueba real: 04/12, `offset=20`, 5 unidades → 10.503 posiciones
+guardadas, 5 resúmenes nuevos y 0 fallos. Los resúmenes del 04/12 pasaron de
+20 a 25 de 80.
 
-**Cobertura medida al 06/12/2026:** el 04/12 había 60 de 80 unidades sin
-resumen guardado (16 con resumen y puntos, 4 con duración cero); el 05/12 no
-había ningún resumen (80 de 80) pese a existir 10.539 posiciones de 68
-equipos. Ver `docs/hunter-geocercas-paridad-2026-12-06.md`.
+El cron anterior se reemplazó por 20 trabajos `agrilux-hunter-recupera-dia-000`
+… `-095`, entre 11:30 y 11:49 UTC (6:30–6:49 Perú), de 5 unidades por lote,
+con destino `hunter-recupera-dia` y el mismo secreto (nunca se imprimió).
+`cron.max_running_jobs` = 32 y hay 25 trabajos: no se alcanza el límite.
+
+**Cobertura medida al 06/12/2026:** el 04/12 tenía 60 de 80 unidades sin
+resumen guardado (20 con resumen: 16 con datos y 4 con duración cero); tras
+la prueba quedaron 25 con resumen. El 05/12 no tenía ningún resumen (80 de
+80) pese a existir 10.539 posiciones de 68 equipos; no se ejecutó su
+recuperación. Ver `docs/hunter-geocercas-paridad-2026-12-06.md`.
 
 También figura `agrilux-hunter-prueba-5min` activo cada minuto y llama a
 `hunter-envivo`, mientras `agrilux-hunter-muestreo` llama cada diez minutos a
@@ -87,15 +95,14 @@ También figura `agrilux-hunter-prueba-5min` activo cada minuto y llama a
 antes de modificar o desactivar cualquiera de ellas. No publicar el contenido
 de `cron.job.command`, pues puede contener secretos.
 
-Solo después de desplegar/verificar `hunter-recupera-dia`, revisar
-`scripts/cron-hunter-recupera-6h30.sql`. El archivo incluye
-`REEMPLAZA_CRON_SECRET` y sustituye el cron previo por 20 trabajos de
-cinco unidades (hasta 100). Revisar cantidad real de equipos y capacidad,
-introducir el secreto **solo en una ejecución privada** del SQL Editor y
-no guardar ni compartir la consulta con el secreto. Comprobar
-`cron.job_run_details`, respuestas HTTP y fallos por lote; una respuesta
-HTTP 200 no acredita cobertura de toda la flota. Si hay más de 100 equipos,
-adaptar lotes y horarios antes de habilitar el cron.
+El cron ya está aplicado siguiendo `scripts/cron-hunter-recupera-6h30.sql`:
+20 trabajos de cinco unidades (hasta 100 equipos). El secreto se tomó del
+trabajo anterior dentro del SQL Editor y no se mostró ni se guardó. Aun así,
+comprobar `cron.job_run_details`, las respuestas HTTP y los fallos por lote
+durante los primeros días: una respuesta HTTP 200 no acredita cobertura de
+toda la flota. Si hay más de 100 equipos, adaptar lotes y horarios antes de
+ampliar. El 05/12 sigue sin resumen; la recuperación automática solo actúa
+sobre el día anterior.
 
 Pedir a Hunter una exportación privada por equipo/día (incluido un día con
 >1000 puntos) y comparar conteos, horas, paradas y huecos con los reportes de

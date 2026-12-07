@@ -60,6 +60,10 @@ El 05/12 existen 10.539 posiciones de 68 equipos, pero **ningún resumen
 oficial**. Por eso los reportes de geocercas se calculan con posiciones y no
 con el cierre del proveedor. El 04/12 solo 20 unidades tienen resumen.
 
+Tras la prueba de recuperación del 06/12, el 04/12 pasó a **25 unidades con
+resumen** (5 recuperadas, 10.503 posiciones guardadas y 0 fallos). El 05/12
+sigue en 0 porque no se ejecutó su recuperación manual.
+
 ## 4. Eventos resumidos (Stop / Idle / Drive) de Hunter
 
 El resumen original de Hunter trae `detenido`, `ralenti`, `movimiento` y
@@ -111,9 +115,10 @@ estaría inventando una correspondencia que los datos no tienen.
 
 ## 7. Qué falta para declarar paridad
 
-1. Desplegar `hunter-recorrida-dia` y recuperar solo los resúmenes faltantes
-   (el cron llamado «recupera-día» apunta a `hunter-muestreo`; ver
-   `docs/pomalca-despliegue-pendiente.md`).
+1. Completar la recuperación de los días ya pasados (el 05/12 sigue sin
+   resumen) y verificar los primeros días del cron nuevo, que ya apunta a
+   `hunter-recupera-dia` con 20 lotes de 5 unidades entre 11:30 y 11:49 UTC
+   (ver `docs/pomalca-despliegue-pendiente.md`).
 2. Elevar la cobertura de posiciones antes de comparar estados: el 05/12 hubo
    2.615 intervalos de más de 10 min (46 %).
 3. Comparar el resumen Hunter con una exportación privada del portal,
