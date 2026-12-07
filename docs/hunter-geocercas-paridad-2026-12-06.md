@@ -213,4 +213,3 @@ También se corrigió el export de la **Auditoría Hunter**: `exportarTablaExcel
 exige el mapeo de columnas y la llamada no lo enviaba, por lo que el botón
 «Descargar Excel» fallaba. Ahora `exportarTablaExcel` deriva las columnas de la
 primera fila si no se las pasan, y la auditoría las envía explícitamente.
-
