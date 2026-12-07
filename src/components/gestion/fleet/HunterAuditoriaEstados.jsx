@@ -77,8 +77,8 @@ export default function HunterAuditoriaEstados({ empresaId }) {
 
   const resumen = useMemo(() => {
     const conOficial = filas.filter((f) => f.tieneResumen && f.valido).length;
-    const conCalculo = filas.filter((f) => f.cobertura.puntos >= 2).length;
-    const comparables = filas.filter((f) => f.valido && f.cobertura.puntos >= 2);
+    const conCalculo = filas.filter((f) => f.cobertura.tramoCortoSeg > 0).length;
+    const comparables = filas.filter((f) => f.valido && f.cobertura.tramoCortoSeg > 0);
     const dentro5 = comparables.filter((f) => f.errorDelDiaPct != null && f.errorDelDiaPct <= 5).length;
     const coberturaBaja = comparables.filter((f) => f.cobertura.coberturaPct < 50).length;
     const mayores50 = filas.filter((f) => CAMPOS_AUDITORIA.some(([k]) => (f.estados[k]?.diferenciaPct ?? 0) > 50)).length;

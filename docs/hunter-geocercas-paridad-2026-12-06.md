@@ -149,10 +149,10 @@ ejecuta únicamente al pulsar **«Calcular reporte»**.
 
 Pruebas reales (hora Perú):
 
-| Día | Unidades | Resumen guardado | Resumen válido | Con cálculo (≥ 2 puntos) | Cobertura promedio* |
+| Día | Unidades | Resumen guardado | Resumen válido | Con tramos ≤10 min | Cobertura promedio* |
 |---|---:|---:|---:|---:|---:|
-| 04/12/2026 | 80 | 25 | 21 (4 de duración cero) | 68 | 51,2 % |
-| 05/12/2026 | 80 | 0 | 0 | 68 | 23,4 % |
+| 04/12/2026 | 80 | 25 | 21 (4 de duración cero) | 66 | 51,2 % |
+| 05/12/2026 | 80 | 0 | 0 | 66 | 23,4 % |
 
 \* Promedio sobre las unidades con al menos dos puntos. El 05/12 tiene 10.539
 posiciones de 68 equipos y ningún resumen oficial.
@@ -161,8 +161,10 @@ Resultado del 04/12 en las 21 unidades comparables: **0 con diferencia
 agregada del día ≤ 5 %**, **21 con algún estado por encima del 50 %**;
 Stop dentro del 5 % en 0, Idle en 6 y Drive en 0. La brecha sigue siendo la
 cobertura, no la fórmula: los huecos de más de 10 min no se reparten.
-Una unidad con menos de dos instantes muestra «—» en la columna calculada,
-nunca `00:00:00`, porque no hubo tramo que medir.
+Una unidad sin ningún tramo de 10 min o menos muestra «—» en la columna
+calculada, nunca `00:00:00`, porque no hubo intervalo que acreditar. La
+cobertura promedio de la tabla se calcula sobre las unidades con al menos dos
+puntos, no sobre las 80.
 
 ## 9. Límites que deben mostrarse al usuario
 

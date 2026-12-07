@@ -86,11 +86,11 @@ export function lecturaAuditoriaHunter(fila) {
 }
 
 /**
- * Un estado solo se muestra calculado si hay al menos dos instantes.
- * Sin ellos, 0 s sería una medición falsa: se devuelve «—».
+ * Un estado solo se muestra calculado si hay al menos un tramo de 10 min o
+ * menos. Sin tramos, 0 s sería una medición falsa: se devuelve «—».
  */
 export function estadoVisibleAuditoria(fila, estado) {
   if (!estado) return estado;
-  if (fila?.cobertura?.puntos >= 2) return estado;
+  if (fila?.cobertura?.tramoCortoSeg > 0) return estado;
   return { ...estado, calculado: null, diferenciaSeg: null, diferenciaPct: null };
 }

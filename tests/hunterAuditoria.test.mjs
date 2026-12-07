@@ -121,7 +121,7 @@ test('rechaza una fila sin equipo', () => {
   assert.throws(() => compararFilaAuditoriaHunter(null), /sin equipo/);
 });
 
-test('sin dos puntos no se muestra un cálculo de 0 s como medición', () => {
+test('sin tramos de 10 min o menos no se muestra un cálculo de 0 s como medición', () => {
   const f = compararFilaAuditoriaHunter({ ...filaBase, puntos: '1', observado_seg: '0', huecos_largos: '0' });
   const visible = estadoVisibleAuditoria(f, f.estados.stop);
   assert.equal(visible.calculado, null);
@@ -129,9 +129,13 @@ test('sin dos puntos no se muestra un cálculo de 0 s como medición', () => {
   assert.equal(visible.diferenciaPct, null);
   // El oficial sigue disponible: solo se oculta el cálculo sin base.
   assert.equal(visible.oficial, 49039);
+
+  // Con muchos puntos pero todos los intervalos >10 min tampoco hay base.
+  const sinTramos = compararFilaAuditoriaHunter({ ...filaBase, puntos: '24', observado_seg: '0', huecos_largos: '23' });
+  assert.equal(estadoVisibleAuditoria(sinTramos, sinTramos.estados.idle).calculado, null);
 });
 
-test('con dos o más puntos el cálculo se muestra tal cual', () => {
+test('con tramos de 10 min o menos el cálculo se muestra tal cual', () => {
   const f = compararFilaAuditoriaHunter(filaBase);
   const visible = estadoVisibleAuditoria(f, f.estados.stop);
   assert.equal(visible.calculado, 354);
