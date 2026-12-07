@@ -76,6 +76,11 @@ las 11:30 UTC, pero su URL apunta a `hunter-muestreo`, no a
 `hunter-recupera-dia`. Su nombre y horario no prueban que recupere el día
 anterior. No anunciar la recuperación automática como instalada.
 
+**Cobertura medida al 06/12/2026:** el 04/12 había 60 de 80 unidades sin
+resumen guardado (16 con resumen y puntos, 4 con duración cero); el 05/12 no
+había ningún resumen (80 de 80) pese a existir 10.539 posiciones de 68
+equipos. Ver `docs/hunter-geocercas-paridad-2026-12-06.md`.
+
 También figura `agrilux-hunter-prueba-5min` activo cada minuto y llama a
 `hunter-envivo`, mientras `agrilux-hunter-muestreo` llama cada diez minutos a
 `hunter-muestreo`. Son tareas distintas; confirmar su finalidad y latidos
