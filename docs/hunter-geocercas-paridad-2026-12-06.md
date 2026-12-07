@@ -239,10 +239,16 @@ usuario pulsa «Calcular reporte»**:
 Comportamiento común (el mismo de `useSolicitudReporte` en el resto de
 reportes):
 
-- **cambiar de módulo caduca la solicitud**: hay que pedirlo otra vez;
-- **cambiar la fecha, la agrupación o un filtro NO lanza una consulta**: se
-  muestra el aviso «El rango cambió; pulsa Calcular reporte» y los resultados
-  anteriores siguen visibles hasta que se pida de nuevo;
+- **cambiar de módulo o de proveedor caduca la solicitud**: hay que pedirlo
+  otra vez;
+- **cambiar la fecha, la agrupación o un filtro dentro de un reporte ya
+  pedido lo recalcula** (es el mismo pedido con otros criterios, como en el
+  resto de reportes de Agrilux). Lo que **no** vuelve a ejecutarse es abrir la
+  pantalla, cambiar de módulo o cambiar de proveedor: eso siempre espera al
+  botón;
+- en la **tabla diaria** el rango queda fijado por el último pedido: cambiar la
+  fecha muestra «El rango cambió; pulsa Calcular reporte» y no consulta nada
+  hasta que se pida;
 - en Hunter el botón de la página (`hunterGeocercasSolicitado`) vale como la
   única solicitud: la tarjeta se aprovecha de ella y no pide un segundo clic;
 - `obtenerPeriodoHunter` (mín/máx de fechas) sigue leyéndose al abrir, porque
