@@ -502,6 +502,65 @@ function AjustarTamanoMapa({ panelAbierto }) {
   return null;
 }
 
+/* Reparte los rótulos permanentes de las unidades para que no se tapen entre
+   sí. Para cada rótulo prueba derecha, arriba, abajo e izquierda; si no cabe
+   en ninguna dirección libre, lo deja solo para hover (null). Así un grupo de
+   unidades juntas ya no forma un bloque ilegible. */
+function RepartirEtiquetasUnidades({ unidades, selectedId, radio, onChange }) {
+  const map = useMap();
+
+  const repartir = useCallback(() => {
+    const { x: anchoMapa, y: altoMapa } = map.getSize();
+    const ALTO_ETIQUETA = 20;
+    const MARGEN = 4;
+    const SEPARACION = 6;
+
+    const candidatas = unidades.map((unidad) => {
+      const texto = `${unidad.placa}${unidad.descripcion ? ` · ${unidad.descripcion}` : ''}`;
+      const punto = map.latLngToContainerPoint([Number(unidad.lat), Number(unidad.lng)]);
+      return {
+        id: unidad.id,
+        x: punto.x,
+        y: punto.y,
+        ancho: Math.min(220, texto.length * 6.6 + 12),
+        seleccionada: selectedId === unidad.id || selectedId === unidad.placa,
+      };
+    }).sort((a, b) => Number(b.seleccionada) - Number(a.seleccionada));
+
+    const ocupados = [];
+    const colisiona = (rect) => ocupados.some((o) => (
+      rect.x < o.x + o.ancho && rect.x + rect.ancho > o.x
+      && rect.y < o.y + o.alto && rect.y + rect.alto > o.y
+    ));
+
+    const resultado = {};
+    for (const c of candidatas) {
+      const medio = ALTO_ETIQUETA / 2;
+      const separacion = radio + SEPARACION;
+      const opciones = [
+        { dir: 'right', x: c.x + separacion, y: c.y - medio, ancho: c.ancho, alto: ALTO_ETIQUETA },
+        { dir: 'top', x: c.x - c.ancho / 2, y: c.y - separacion - ALTO_ETIQUETA, ancho: c.ancho, alto: ALTO_ETIQUETA },
+        { dir: 'bottom', x: c.x - c.ancho / 2, y: c.y + separacion, ancho: c.ancho, alto: ALTO_ETIQUETA },
+        { dir: 'left', x: c.x - separacion - c.ancho, y: c.y - medio, ancho: c.ancho, alto: ALTO_ETIQUETA },
+      ];
+      const elegida = opciones.find((rect) => (
+        rect.x >= MARGEN && rect.y >= MARGEN
+        && rect.x + rect.ancho <= anchoMapa - MARGEN
+        && rect.y + rect.alto <= altoMapa - MARGEN
+        && !colisiona(rect)
+      ));
+      resultado[c.id] = elegida ? elegida.dir : null;
+      if (elegida) ocupados.push(elegida);
+    }
+
+    onChange(resultado);
+  }, [map, unidades, selectedId, radio, onChange]);
+
+  useEffect(() => { repartir(); }, [repartir]);
+  useMapEvents({ moveend: repartir, zoomend: repartir, resize: repartir });
+  return null;
+}
+
 /* ---------- Componente ---------- */
 
 // Recorrido pedido desde la pestaña «Consola principal»: al cambiar a «Mapas»
@@ -559,6 +618,9 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
   // de las unidades en el mapa (los datos del recorrido histórico no se ocultan).
   const [mostrarUnidadesEnMapa, setMostrarUnidadesEnMapa] = useState(true);
   const [aislarUnidad, setAislarUnidad] = useState(false);
+  // Rótulos de unidades: el repartidor elige la dirección que no se superpone
+  // con otro rótulo. null = no cabe y solo se muestra al pasar el cursor.
+  const [direccionEtiquetasUnidad, setDireccionEtiquetasUnidad] = useState({});
   // La leyenda se muestra a demanda junto con la vista completa de la flota,
   // para no cubrir las herramientas ni la unidad que se está consultando.
   const [mostrarLeyendaGeocercas, setMostrarLeyendaGeocercas] = useState(true);
@@ -615,7 +677,6 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
       iconSize: [diametroUnidad, diametroUnidad],
       iconAnchor: [diametroUnidad / 2, diametroUnidad / 2],
       popupAnchor: [0, -diametroUnidad / 2 - 4],
-      tooltipAnchor: [0, -diametroUnidad / 2 - 4],
     });
     const base = {};
     const activo = {};
@@ -818,6 +879,25 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
     )),
     [vehiclesVisibles, popupVersion],
   );
+
+  // Unidades cuyos marcadores se pintan ahora mismo (mismo filtro que el mapa).
+  const unidadesEnMapa = useMemo(() => (
+    mostrarUnidadesEnMapa
+      ? vehiclesConPosicion.filter((vehicle) => (
+        !aislarUnidad || vehicle.placa === selectedId || vehicle.id === selectedId
+      ))
+      : []
+  ), [mostrarUnidadesEnMapa, vehiclesConPosicion, aislarUnidad, selectedId]);
+
+  // Evita re-renderizar el mapa cuando el reparto de rótulos no cambió.
+  const actualizarDireccionesEtiquetas = useCallback((nuevas) => {
+    setDireccionEtiquetasUnidad((prev) => {
+      const claves = Object.keys(nuevas);
+      const iguales = claves.length === Object.keys(prev).length
+        && claves.every((id) => prev[id] === nuevas[id]);
+      return iguales ? prev : nuevas;
+    });
+  }, []);
 
   // Padrón maestro de unidades (agrotrack_vehiculos) para el recorrido.
   const [unidadesMaestro, setUnidadesMaestro] = useState([]);
@@ -2818,6 +2898,13 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
 
           <AjustarTamanoMapa panelAbierto={panelInferiorAbierto} />
 
+          <RepartirEtiquetasUnidades
+            unidades={unidadesEnMapa}
+            selectedId={selectedId}
+            radio={diametroUnidad / 2}
+            onChange={actualizarDireccionesEtiquetas}
+          />
+
           <CerrarTooltipGeocerca tooltipRef={tooltipGeocercaRef} />
 
           {geoJsonPorGrupo.map(({ grupo, data }) => (
@@ -2982,9 +3069,18 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
               />
             </>
           ) : null}
-          {mostrarUnidadesEnMapa && vehiclesConPosicion.filter((vehicle) => !aislarUnidad || vehicle.placa === selectedId || vehicle.id === selectedId).map((vehicle) => {
+          {unidadesEnMapa.map((vehicle) => {
             const meta = STATUS_META[vehicle.estado] || STATUS_META.offline;
             const seleccionada = selectedId === vehicle.id || selectedId === vehicle.placa;
+            const direccionEtiqueta = direccionEtiquetasUnidad[vehicle.id];
+            const separacionEtiqueta = diametroUnidad / 2 + 6;
+            const offsetEtiqueta = direccionEtiqueta === 'left'
+              ? [-separacionEtiqueta, 0]
+              : direccionEtiqueta === 'top'
+                ? [0, -separacionEtiqueta]
+                : direccionEtiqueta === 'bottom'
+                  ? [0, separacionEtiqueta]
+                  : [separacionEtiqueta, 0];
             const latitud = Number(vehicle.lat);
             const longitud = Number(vehicle.lng);
             const estadoPlaca = estadoPorPlaca.get(vehicle.placa) || null;
@@ -3019,10 +3115,10 @@ export default function FleetMap({ empresaId, userId, canImport = false, canDele
                 eventHandlers={onSelect ? { click: () => { setAislarUnidad(true); setMostrarLeyendaGeocercas(false); onSelect(vehicle.id); } } : undefined}
               >
                 <Tooltip
-                  key={vistaSatelite ? 'satelite' : 'calle'}
-                  permanent
-                  direction="right"
-                  offset={[diametroUnidad / 2, 0]}
+                  key={`${vistaSatelite ? 'satelite' : 'calle'}-${direccionEtiqueta === null ? 'oculto' : direccionEtiqueta || 'derecha'}`}
+                  permanent={direccionEtiqueta !== null}
+                  direction={direccionEtiqueta || 'right'}
+                  offset={offsetEtiqueta}
                   opacity={1}
                   className={`fleet-unidad-label${vistaSatelite ? ' fleet-unidad-label--satelite' : ''}`}
                 >
