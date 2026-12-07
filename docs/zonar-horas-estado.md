@@ -17,6 +17,12 @@ en la base `4305-CK`, `7081-FK`, `BPH-767`, `CAT0140`, `M2-1737` y
 
 Las tres unidades sin cierre oficial importado son **`3855-CK`, `M6E-859`
 y `T7V-845`**; la captura original también las muestra como `#N/D`.
+
+**Confirmado por Carlos el 06/12/2026:** las cuatro unidades inoperativas son
+`3855-CK`, `M2-1737`, `M6E-859` y `T7V-845`. No confundir esta lista con las
+tres que no tienen cierre oficial del 03/12: `M2-1737` sí tenía cierre ese
+día, pero la unidad está fuera de servicio.
+
 La pantalla no debe convertirlas en Stop ni mostrarles una diferencia
 calculada. El aviso ahora desglosa las **41 filas oficiales y 3 sin cierre**:
 «1 de 1 día» por sí solo era equívoco. Esto verifica que **la antigua
