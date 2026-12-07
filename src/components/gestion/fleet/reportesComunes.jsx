@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, AlertTriangle, RotateCw, CalendarClock, Database, ChevronDown, ChevronUp, Calculator } from 'lucide-react';
 import { rangoDiaLima, rangoMesLima, rangoLibreLima, formatearRango, ultimoDiaLima } from '../../../lib/agrotrackFlota';
 
@@ -131,6 +131,25 @@ export function useFiltroUnidadGrupo({ vehicles = [], empresaId = null, fuente =
     [vehiclesBase, gruposInfo, maestroInfo],
   );
 
+  // Etiqueta visible de un identificador. Hunter identifica las unidades por
+  // `equipo_id` (un número que nadie reconoce): en Hunter se muestra la
+  // unidad/placa; en Zonar la placa ya es la etiqueta y no se toca.
+  const mapaEtiqueta = useMemo(() => {
+    const mapa = {};
+    (vehiclesBase || []).forEach((v) => {
+      const clave = String(v?.placa || v?.id || '').trim();
+      if (!clave) return;
+      mapa[clave] = String(v?.descripcion || v?.unidad || '').trim() || clave;
+    });
+    return mapa;
+  }, [vehiclesBase]);
+  const etiquetaUnidad = useCallback((clave) => {
+    const k = String(clave ?? '').trim();
+    if (!k) return '—';
+    if (fuente !== 'hunter') return k;
+    return mapaEtiqueta[k] || k;
+  }, [mapaEtiqueta, fuente]);
+
   const grupoDePlaca = useMemo(() => {
     const mapa = {};
     unidades.forEach((vehicle) => {
@@ -177,6 +196,7 @@ export function useFiltroUnidadGrupo({ vehicles = [], empresaId = null, fuente =
     unidades,
     unidadesSinPosicion,
     placasFiltro,
+    etiquetaUnidad,
   };
 }
 
@@ -189,7 +209,18 @@ export function ControlesFiltroUnidadGrupo({
   opcionesUnidades,
   opcionesGrupos = [],
   gruposInfo = { disponible: true, aviso: null },
+  fuente = 'real',
 }) {
+  // En Hunter el identificador es el `equipo_id`, un número que nadie
+  // reconoce: la opción se etiqueta con la unidad (lo que sí se lee).
+  const etiqueta = (unidad) => {
+    const nombre = String(unidad?.descripcion || unidad?.unidad || '').trim();
+    const codigo = String(unidad?.placa || '').trim();
+    const base = fuente === 'hunter'
+      ? (nombre || codigo)
+      : `${codigo}${nombre ? ` - ${nombre}` : ''}`;
+    return `${base}${unidad?.sin_telemetria ? ' · sin telemetría' : ''}`;
+  };
   return (
     <div className="flex flex-wrap items-end gap-3">
       <div>
@@ -225,8 +256,8 @@ export function ControlesFiltroUnidadGrupo({
             ? opcionesGrupos.map((grupo) => <option key={grupo} value={grupo}>{grupo}</option>)
             : (opcionesUnidades ?? unidades.map((unidad) => ({
               valor: unidad.placa,
-              etiqueta: `${unidad.placa}${unidad.descripcion ? ` - ${unidad.descripcion}` : unidad.sin_telemetria ? ' · sin telemetría' : ''}`,
-            }))).map(({ valor, etiqueta }) => <option key={valor} value={valor}>{etiqueta}</option>)}
+              etiqueta: etiqueta(unidad),
+            }))).map(({ valor, etiqueta: et }) => <option key={valor} value={valor}>{et}</option>)}
         </select>
         {mostrar === 'grupos' && !gruposInfo.disponible && gruposInfo.aviso ? (
           <span className="block mt-1 text-[10px] text-amber-600 max-w-[280px] leading-snug">

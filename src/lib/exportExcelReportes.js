@@ -50,9 +50,9 @@ function visitaAbierta(f) {
   return false;
 }
 
-function filaVisita(f) {
+function filaVisita(f, etiqueta = (v) => v) {
   return {
-    'Placa': f.placa || '—',
+    'Placa': etiqueta(f.placa) || '—',
     'Geocerca': f.geocerca || '—',
     'Entrada': f.entrada ? formatearFechaLarga(f.entrada) : '—',
     'Salida': visitaAbierta(f) ? 'En curso' : (f.salida ? formatearFechaLarga(f.salida) : '—'),
@@ -70,11 +70,11 @@ function filaVisita(f) {
  * @param {Array} filas  filas de agrotrack_visitas_geocerca_flota
  * @param {{rangoTexto?: string, geocerca?: string, placa?: string}} opciones
  */
-export function exportarVisitasGeocercaExcel(filas, { rangoTexto = '', geocerca = '', placa = '' } = {}) {
+export function exportarVisitasGeocercaExcel(filas, { rangoTexto = '', geocerca = '', placa = '', etiqueta } = {}) {
   const wb = XLSX.utils.book_new();
   const filasVisitas = filas || [];
 
-  const datos = filasVisitas.map(filaVisita);
+  const datos = filasVisitas.map((f) => filaVisita(f, etiqueta));
 
   // Totales al pie, igual que en la consola.
   const suma = (campo) => filasVisitas.reduce((s, f) => s + Number(f[campo] || 0), 0);
@@ -121,7 +121,7 @@ export function exportarVisitasGeocercaExcel(filas, { rangoTexto = '', geocerca 
  * @param {Array} filas  visitas de UN día calendario (ya filtradas)
  * @param {{dia: string, rangoTexto?: string, geocerca?: string, placa?: string}} opciones
  */
-export function exportarTablaDiaExcel(filas, { dia = '', rangoTexto = '', geocerca = '', placa = '' } = {}) {
+export function exportarTablaDiaExcel(filas, { dia = '', rangoTexto = '', geocerca = '', placa = '', etiqueta } = {}) {
   const wb = XLSX.utils.book_new();
   const filasVisitas = filas || [];
 
@@ -182,7 +182,7 @@ export function exportarTablaDiaExcel(filas, { dia = '', rangoTexto = '', geocer
   XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen por geocerca');
 
   // Detalle: una fila por visita del día.
-  const detalle = filasVisitas.map(filaVisita);
+  const detalle = filasVisitas.map((f) => filaVisita(f, etiqueta));
   const wsDetalle = XLSX.utils.json_to_sheet(detalle);
   wsDetalle['!cols'] = [
     { wch: 12 }, { wch: 26 }, { wch: 22 }, { wch: 22 }, { wch: 11 },
@@ -395,7 +395,7 @@ export function exportarTablaDinamicaGeocercasExcel(visitas, {
     const info = infoPlaca[v.placa] || {};
     const seg = Number(v.duracion_segundos || 0);
     aoa.push([
-      v.placa,
+      info.unidad || v.placa,
       info.areaNombre || '',
       info.area || '',
       info.grupo || '',
@@ -435,7 +435,7 @@ export function exportarTablaDinamicaGeocercasExcel(visitas, {
     const filasM = [['Area Cod', 'Grupo', 'Placa', ...matriz.geocercas, 'Total general']];
     matriz.filas.forEach((f) => {
       filasM.push([
-        f.area, f.grupo, f.placa,
+        f.area, f.grupo, f.unidad || f.placa,
         ...matriz.geocercas.map((g) => Math.round(((f.valores[g] || 0) / 3600) * 100) / 100),
         Math.round((f.total / 3600) * 100) / 100,
       ]);
@@ -483,8 +483,11 @@ export function exportarTablaDinamicaGeocercasExcel(visitas, {
  * mes y general.
  */
 export function exportarTablaDinamicaLotesExcel(permanencias, {
-  columnasMode = 'division', valor = 'duracion_segundos', rangoTexto = '',
+  columnasMode = 'division', valor = 'duracion_segundos', rangoTexto = '', etiqueta,
 } = {}) {
+  // Etiqueta visible de la placa/identificador (Hunter identifica por
+  // equipo_id: en Hunter se muestra la unidad, en Zonar la placa).
+  const etiquetaPlaca = typeof etiqueta === 'function' ? etiqueta : (v) => v;
   const etiquetaValor = ({ duracion_segundos: 'Duración', apagado_segundos: 'Apagado', ralenti_segundos: 'Ralentí', viaje_segundos: 'Viajando' })[valor] || 'Duración';
   const columnaDe = (f) => (columnasMode === 'division'
     ? normalizarDivision(f?.division, f?.geocerca) || 'Sin división'
@@ -531,7 +534,7 @@ export function exportarTablaDinamicaLotesExcel(permanencias, {
       for (const placa of [...placas.keys()].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }))) {
         const celdas = placas.get(placa);
         let totalFila = 0;
-        const fila = [etiquetaMes, etiquetaDia, area, placa];
+        const fila = [etiquetaMes, etiquetaDia, area, etiquetaPlaca(placa)];
         for (const col of columnas) {
           const v = celdas.get(col) || 0;
           fila.push(v || null);

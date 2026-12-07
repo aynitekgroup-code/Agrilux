@@ -41,7 +41,7 @@ import {
   etiquetaPeriodoReporte,
   ultimoDiaLima,
 } from '../../../lib/agrotrackFlota';
-import { useRango, ControlesRango, CuerpoEstado, numero, useLimiteFilas, BotonVerMas, BotonActualizarAhora, useFiltroUnidadGrupo, ControlesFiltroUnidadGrupo, filtrarFilasPorPlaca, AvisoUnidadesSinTelemetria, useSolicitudReporte, BotonCalcular, AvisoCalcularReporte } from './reportesComunes';
+import { useRango, ControlesRango, CuerpoEstado, numero, useLimiteFilas, BotonVerMas, useFiltroUnidadGrupo, ControlesFiltroUnidadGrupo, filtrarFilasPorPlaca, AvisoUnidadesSinTelemetria, useSolicitudReporte, BotonCalcular, AvisoCalcularReporte } from './reportesComunes';
 import { normalizarPlaca } from '../../../lib/agrotrackGrupos';
 import { agruparPorDivision, aplanarGrupos, nombreDivision, normalizarDivision, DIVISIONES_RESALTADAS } from '../../../lib/agrotrackDivisiones';
 import {
@@ -86,6 +86,7 @@ function CardEventos({ empresaId, periodo, fuente, vehicles = [] }) {
     unidades,
     unidadesSinPosicion,
     placasFiltro,
+    etiquetaUnidad,
   } = useFiltroUnidadGrupo({ vehicles, empresaId, fuente });
   // Zonar reporta los eventos de geocerca DÍA POR DÍA; Agrilux los sumaba en
   // una sola fila por geocerca. Por defecto se muestra diario, como Zonar.
@@ -191,7 +192,6 @@ function CardEventos({ empresaId, periodo, fuente, vehicles = [] }) {
               </span>
             ) : null}
             <BotonCalcular onClick={() => (solicitado ? setIntento((n) => n + 1) : solicitar())} cargando={estado === 'cargando'} disabled={!empresaId || pendienteDeFecha} etiqueta={solicitado ? 'Recalcular' : 'Calcular reporte'} />
-            <BotonActualizarAhora onClick={() => (solicitado ? setIntento((n) => n + 1) : solicitar())} disabled={estado === 'cargando' || pendienteDeFecha} cargando={estado === 'cargando'} />
             <button
               type="button"
               onClick={descargarExcel}
@@ -231,6 +231,7 @@ function CardEventos({ empresaId, periodo, fuente, vehicles = [] }) {
             unidades={unidades}
             opcionesGrupos={opcionesGrupos}
             gruposInfo={gruposInfo}
+            fuente={fuente}
           />
         </div>
       </div>
@@ -630,7 +631,7 @@ function PopoverFiltro({ titulo, opciones, seleccion, onAplicar }) {
 // null = sin filtro; un arreglo = filtro aplicado (vacío = ninguno marcado).
 const FILTROS_VACIOS = { mes: null, fecha: null, area: null, placa: null, columna: null };
 
-function TablaDinamicaLotes({ permanencias, columnasMode, valor }) {
+function TablaDinamicaLotes({ permanencias, columnasMode, valor, etiquetaUnidad = (v) => v }) {
   const [filtros, setFiltros] = useState(FILTROS_VACIOS);
 
   // La columna del filtro depende del modo (división o geocerca): al cambiarlo
@@ -700,10 +701,10 @@ function TablaDinamicaLotes({ permanencias, columnasMode, valor }) {
       mes: opciones.mes.map((v) => ({ valor: v, etiqueta: etiquetaMesClave(v) })),
       fecha: opciones.fecha.map((v) => ({ valor: v, etiqueta: etiquetaFechaClave(v) })),
       area: opciones.area.map((v) => ({ valor: v, etiqueta: v })),
-      placa: opciones.placa.map((v) => ({ valor: v, etiqueta: v })),
+      placa: opciones.placa.map((v) => ({ valor: v, etiqueta: etiquetaUnidad(v) })),
       columna: opciones.columna.map((v) => ({ valor: v, etiqueta: v })),
     }),
-    [opciones],
+    [opciones, etiquetaUnidad],
   );
 
   const aplicarFiltro = (campo) => (lista) => setFiltros((prev) => ({ ...prev, [campo]: lista }));
@@ -846,7 +847,7 @@ function TablaDinamicaLotes({ permanencias, columnasMode, valor }) {
                           <td style={sticky(0)} className="bg-white px-2 py-1.5" />
                           <td style={sticky(1)} className="bg-white px-2 py-1.5" />
                           <td style={sticky(2)} className="bg-white px-2 py-1.5" />
-                          <td style={sticky(3)} className="bg-white px-2 py-1.5 whitespace-nowrap font-medium text-slate-700">{fila.placa}</td>
+                          <td style={sticky(3)} className="bg-white px-2 py-1.5 whitespace-nowrap font-medium text-slate-700">{etiquetaUnidad(fila.placa)}</td>
                           {columnas.map((col) => (
                             <td key={col} className={claseColumna(col, 'border-r border-slate-100 px-1.5 py-1 text-center')}>
                               {celda(fila.celdas.get(col))}
@@ -922,6 +923,7 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
     unidades,
     unidadesSinPosicion,
     placasFiltro,
+    etiquetaUnidad,
   } = useFiltroUnidadGrupo({ vehicles, empresaId, fuente });
   const [descargaError, setDescargaError] = useState(null);
   const [descargando, setDescargando] = useState(false);
@@ -940,13 +942,18 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
   const [permanencias, setPermanencias] = useState([]);
   const [estadoPivot, setEstadoPivot] = useState('inactivo');
   const [errorPivot, setErrorPivot] = useState(null);
+  const solicitud = useSolicitudReporte('lotes');
+  // En Hunter la página ya pidió el reporte con su botón «Calcular reporte»
+  // (y vuelve a pedirlo al cambiar de módulo); en Zonar lo pide esta tarjeta.
+  const solicitado = solicitud.solicitado || fuente === 'hunter';
+  const solicitar = solicitud.solicitar;
 
   useEffect(() => {
     setVista((prev) => (prev === 'dinamica' ? 'dinamica' : mostrar === 'unidades' && opcionFiltro ? 'todos' : 'division'));
   }, [mostrar, opcionFiltro]);
 
   useEffect(() => {
-    if (vista !== 'dinamica' || !empresaId || pendienteDeFecha) {
+    if (vista !== 'dinamica' || !empresaId || pendienteDeFecha || !solicitado) {
       setEstadoPivot((prev) => (prev === 'cargando' ? 'inactivo' : prev));
       return undefined;
     }
@@ -985,10 +992,12 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
     return () => {
       cancelado = true;
     };
-  }, [vista, empresaId, consulta, placasFiltro, pendienteDeFecha, intento, fuente]);
+  }, [vista, empresaId, consulta, placasFiltro, pendienteDeFecha, intento, fuente, solicitado]);
 
+  // Solo se ejecuta cuando el usuario pidió el reporte: abrir la pantalla o
+  // cambiar el rango/filtro no lanza ninguna consulta.
   useEffect(() => {
-    if (!empresaId || pendienteDeFecha) {
+    if (!empresaId || pendienteDeFecha || !solicitado) {
       // Nunca dejar "Calculando..." colgado (ver FleetEventsSummary).
       setEstado((prev) => (prev === 'cargando' ? 'inactivo' : prev));
       return undefined;
@@ -1018,7 +1027,7 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
     return () => {
       cancelado = true;
     };
-  }, [empresaId, consulta, placasFiltro, pendienteDeFecha, intento, fuente]);
+  }, [empresaId, consulta, placasFiltro, pendienteDeFecha, intento, fuente, solicitado]);
 
   const unidadesSinTelemetria = useMemo(() => {
     if (placasFiltro == null) return unidadesSinPosicion;
@@ -1120,7 +1129,7 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
       // mismos nombres que el reporte del Ing. Carlos (Área + Division Pamp…).
       if (vista === 'dinamica' && permanencias.length) {
         const { exportarTablaDinamicaLotesExcel } = await import('../../../lib/exportExcelReportes');
-        exportarTablaDinamicaLotesExcel(permanencias, { columnasMode: columnas, valor, rangoTexto });
+        exportarTablaDinamicaLotesExcel(permanencias, { columnasMode: columnas, valor, rangoTexto, etiqueta: etiquetaUnidad });
         return;
       }
       // El Excel no se arma desde las filas agregadas de la pantalla: la RPC
@@ -1172,7 +1181,7 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
                 <Database size={12} /> Datos reales: {rangoTexto}
               </span>
             ) : null}
-            <BotonActualizarAhora onClick={() => setIntento((n) => n + 1)} disabled={estado === 'cargando' || estadoPivot === 'cargando' || pendienteDeFecha} cargando={estado === 'cargando' || estadoPivot === 'cargando'} />
+            <BotonCalcular onClick={() => (solicitado ? setIntento((n) => n + 1) : solicitar())} cargando={estado === 'cargando' || estadoPivot === 'cargando'} disabled={!empresaId || pendienteDeFecha} etiqueta={solicitado ? 'Recalcular' : 'Calcular reporte'} />
             <button
               type="button"
               onClick={descargarExcel}
@@ -1196,6 +1205,7 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
             unidades={unidades}
             opcionesGrupos={opcionesGrupos}
             gruposInfo={gruposInfo}
+            fuente={fuente}
           />
         </div>
       </div>
@@ -1208,6 +1218,7 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
           {avisoLotes}
         </p>
       ) : null}
+      {!solicitado && !pendienteDeFecha ? <AvisoCalcularReporte onCalcular={solicitar} /> : null}
       <CuerpoEstado
         pendienteDeFecha={pendienteDeFecha}
         mensajePendiente={mensajePendiente}
@@ -1297,7 +1308,7 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
         </div>
         {vista === 'dinamica' ? (
           estadoPivot === 'ok' ? (
-            <TablaDinamicaLotes permanencias={permanencias} columnasMode={columnas} valor={valor} />
+            <TablaDinamicaLotes permanencias={permanencias} columnasMode={columnas} valor={valor} etiquetaUnidad={etiquetaUnidad} />
           ) : (
             <CuerpoEstado
               pendienteDeFecha={pendienteDeFecha}
@@ -1465,6 +1476,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
     unidades,
     unidadesSinPosicion,
     placasFiltro,
+    etiquetaUnidad,
   } = useFiltroUnidadGrupo({ vehicles, empresaId, fuente });
   const [geocerca, setGeocerca] = useState('');
   const [estado, setEstado] = useState('inactivo');
@@ -1505,9 +1517,14 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
   const [explicando, setExplicando] = useState(false);
   const [explicacion, setExplicacion] = useState(null);
   const [errorExplicacion, setErrorExplicacion] = useState(null);
+  const solicitud = useSolicitudReporte('visitas');
+  // En Hunter la página ya pidió el reporte con su botón «Calcular reporte»;
+  // en Zonar lo pide esta tarjeta. Nada se consulta antes de esa solicitud.
+  const solicitado = solicitud.solicitado || fuente === 'hunter';
+  const solicitar = solicitud.solicitar;
 
   useEffect(() => {
-    if (!empresaId || pendienteDeFecha) {
+    if (!empresaId || pendienteDeFecha || !solicitado) {
       // Nunca dejar "Calculando..." colgado (ver FleetEventsSummary).
       setEstado((prev) => (prev === 'cargando' || prev === 'calculando' ? 'inactivo' : prev));
       return undefined;
@@ -1581,7 +1598,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
     return () => {
       cancelado = true;
     };
-  }, [empresaId, consulta, geocerca, pendienteDeFecha, intento, fuente]);
+  }, [empresaId, consulta, geocerca, pendienteDeFecha, intento, fuente, solicitado]);
 
   const totales = useMemo(() => {
     const filtradas = filtrarFilasPorPlaca(filas, placasFiltro, (fila) => fila?.placa);
@@ -1656,7 +1673,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
     setDescargaError(null);
     try {
       const { exportarVisitasGeocercaExcel } = await import('../../../lib/exportExcelReportes');
-      exportarVisitasGeocercaExcel(filas, { rangoTexto, geocerca, placa: '' });
+      exportarVisitasGeocercaExcel(filas, { rangoTexto, geocerca, placa: '', etiqueta: etiquetaUnidad });
     } catch (e) {
       setDescargaError(e?.message || 'No se pudo generar el archivo de Excel.');
     }
@@ -1668,7 +1685,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
     try {
       const { exportarTablaDiaExcel } = await import('../../../lib/exportExcelReportes');
       const visitasDelDia = filas.filter((f) => ultimoDiaLima(f.entrada) === diaExportado);
-      exportarTablaDiaExcel(visitasDelDia, { dia: diaExportado, rangoTexto, geocerca, placa: '' });
+      exportarTablaDiaExcel(visitasDelDia, { dia: diaExportado, rangoTexto, geocerca, placa: '', etiqueta: etiquetaUnidad });
     } catch (e) {
       setDescargaError(e?.message || 'No se pudo generar el archivo de Excel.');
     }
@@ -1712,7 +1729,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
         }`,
         columnas: ['Placa', 'Geocerca', 'Entrada', 'Salida', 'Duración', 'Apagado', 'Ralentí', 'Viajando', 'Sin reporte'],
         filas: filas.map((f) => ({
-          Placa: f.placa,
+          Placa: etiquetaUnidad(f.placa),
           Geocerca: f.geocerca,
           Entrada: f.entrada ? formatearFechaHora(f.entrada) : '—',
            Salida: visitaAbierta(f) ? 'Sin salida confirmada' : f.salida ? formatearFechaHora(f.salida) : '—',
@@ -1755,7 +1772,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
                 <Database size={12} /> Datos reales: {rangoTexto}
               </span>
             ) : null}
-            <BotonActualizarAhora onClick={() => setIntento((n) => n + 1)} disabled={estado === 'cargando' || estado === 'calculando' || pendienteDeFecha} cargando={estado === 'cargando' || estado === 'calculando'} />
+            <BotonCalcular onClick={() => (solicitado ? setIntento((n) => n + 1) : solicitar())} cargando={estado === 'cargando' || estado === 'calculando'} disabled={!empresaId || pendienteDeFecha} etiqueta={solicitado ? 'Recalcular' : 'Calcular reporte'} />
             {fuente !== 'hunter' ? (
               <button
                 type="button"
@@ -1838,6 +1855,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
             unidades={unidades}
             opcionesGrupos={opcionesGrupos}
             gruposInfo={gruposInfo}
+            fuente={fuente}
           />
           {opcionesGeocerca.length ? (
             <label className="min-w-0">
@@ -1886,6 +1904,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
         </div>
       ) : null}
 
+      {!solicitado && !pendienteDeFecha ? <AvisoCalcularReporte onCalcular={solicitar} /> : null}
       <CuerpoEstado
         pendienteDeFecha={pendienteDeFecha}
         mensajePendiente={mensajePendiente}
@@ -1924,7 +1943,7 @@ function CardVisitas({ empresaId, periodo, fuente, vehicles = [] }) {
                       key={`${f.placa}-${f.geocerca}-${f.entrada}-${i}`}
                       className={`border-b border-slate-50 hover:bg-slate-50/60${f.de_paso === true ? ' bg-red-50/70' : ''}`}
                     >
-                      <td className="px-3 py-2 whitespace-nowrap font-bold text-slate-800">{f.placa || '—'}</td>
+                      <td className="px-3 py-2 whitespace-nowrap font-bold text-slate-800" title={f.placa}>{etiquetaUnidad(f.placa)}</td>
                       <td className="px-3 py-2 text-slate-600">
                         <span className="inline-flex items-center gap-1.5">
                           {f.de_paso === true ? (

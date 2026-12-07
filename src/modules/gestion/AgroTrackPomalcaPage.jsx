@@ -639,6 +639,7 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
               periodo={proveedorGeocercas === 'zonar' && conDatosReales ? panel.periodo : null}
               fuente={proveedorGeocercas === 'hunter' ? 'hunter' : fuentePosiciones === 'real' ? 'real' : 'demo'}
               vehicles={proveedorGeocercas === 'hunter' ? [] : vehiclesFuente}
+              solicitado={proveedorGeocercas === 'hunter' && hunterGeocercasSolicitado}
             />
           </ErrorBoundary>}
           {proveedorGeocercas === 'hunter' && vistaGeocercas === 'detalle' && hunterGeocercasSolicitado && <ErrorBoundary mensaje="No se pudo mostrar el detalle Hunter."><HunterDetalle empresaId={empresa_activa_id} /></ErrorBoundary>}

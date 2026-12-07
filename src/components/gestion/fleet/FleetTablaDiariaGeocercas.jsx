@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Table2, Loader2, AlertTriangle, RotateCw, FileSpreadsheet, Database, ChevronLeft, ChevronRight,
+  Table2, Loader2, AlertTriangle, RotateCw, FileSpreadsheet, Database, ChevronLeft, ChevronRight, Calculator,
 } from 'lucide-react';
 import { ultimoDiaLima } from '../../../lib/agrotrackFlota';
 import { cargarGruposUnidades } from '../../../lib/agrotrackGrupos';
@@ -8,8 +8,9 @@ import {
   asegurarVisitasCalculadas, pendientesVisitasDia, leerVisitasDia, leerTablaGeocercasDia,
   leerDivisionesGeocercas, armarMatriz, METRICAS, partesLima, duracionTexto, horasDecimal, codigoArea,
 } from '../../../lib/agrotrackVisitasDia';
-import { hoyLima, rangoRapido, useLimiteFilas, BotonVerMas } from './reportesComunes';
+import { hoyLima, rangoRapido, useLimiteFilas, BotonVerMas, AvisoCalcularReporte } from './reportesComunes';
 import { leerVisitasHunterDia } from '../../../lib/hunterVisitasDia';
+import { leerVehiculosHunter } from '../../../lib/hunterMapaDatos';
 import { leerBalanceMaquinaria } from '../../../lib/balanceMaquinaria';
 
 /**
@@ -94,7 +95,7 @@ function visitasComoTabla(visitas = []) {
   return [...porPar.values()];
 }
 
-export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, fuente = 'real', vehicles = [] }) {
+export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, fuente = 'real', vehicles = [], solicitado = false }) {
   const [desde, setDesde] = useState('');
   const [hasta, setHasta] = useState('');
   const [geocerca, setGeocerca] = useState('');
@@ -121,10 +122,13 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
   // El panel de flota llega después del primer render: mientras tanto, el
   // default de "ayer" no debe quedarse fijo si los datos terminan antes.
   const [fechaElegida, setFechaElegida] = useState(false);
-  const [consultaHunter, setConsultaHunter] = useState(null);
+  const [hunterVehiculos, setHunterVehiculos] = useState([]);
+  // Rango realmente consultado. Solo cambia cuando el usuario pide el reporte:
+  // cambiar la fecha no dispara ninguna consulta (pedido del 06/12/2026).
+  const [consulta, setConsulta] = useState(null);
 
-  const desdeConsulta = fuente === 'hunter' ? consultaHunter?.desde || '' : desde;
-  const hastaConsulta = fuente === 'hunter' ? consultaHunter?.hasta || '' : hasta;
+  const desdeConsulta = consulta?.desde || '';
+  const hastaConsulta = consulta?.hasta || '';
   const desdeDia = String(desdeConsulta || '').split('T')[0];
   const hastaDia = String(hastaConsulta || '').split('T')[0];
 
@@ -139,11 +143,16 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
     setHasta(`${dia}T23:59`);
   }, [periodo?.hasta, fechaElegida]);
 
-  // El componente Hunter se monta solo después de la solicitud explícita en
-  // Geocercas. Los cambios posteriores de fecha esperan al botón Actualizar.
+  // Unidades Hunter (unidad + área): el equipo_id no es una placa, así que las
+  // tablas se etiquetan con el nombre que el usuario reconoce.
   useEffect(() => {
-    if (fuente === 'hunter' && !consultaHunter && desde && hasta) setConsultaHunter({ desde, hasta });
-  }, [fuente, consultaHunter, desde, hasta]);
+    if (!empresaId || fuente !== 'hunter') { setHunterVehiculos([]); return undefined; }
+    let cancelado = false;
+    leerVehiculosHunter(empresaId)
+      .then((lista) => { if (!cancelado) setHunterVehiculos(lista); })
+      .catch(() => { if (!cancelado) setHunterVehiculos([]); });
+    return () => { cancelado = true; };
+  }, [empresaId, fuente]);
 
   useEffect(() => {
     if (!empresaId) return;
@@ -162,6 +171,31 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
   }, [empresaId]);
 
   const rangoValido = desdeDia && hastaDia && hastaDia >= desdeDia && diasEntre(desdeDia, hastaDia) < MAX_DIAS;
+
+  // Validez del rango que el usuario está eligiendo (aún no consultado).
+  const diaDesdeVivo = String(desde || '').split('T')[0];
+  const diaHastaVivo = String(hasta || '').split('T')[0];
+  const rangoVivoValido = Boolean(diaDesdeVivo && diaHastaVivo && diaHastaVivo >= diaDesdeVivo
+    && diasEntre(diaDesdeVivo, diaHastaVivo) < MAX_DIAS);
+  const rangoVivoCompleto = fuente !== 'hunter' || rangoDiaCompleto(desde, hasta);
+
+  // Única puerta de entrada: nada se consulta sin esta llamada explícita.
+  const solicitar = () => {
+    if (!rangoVivoValido || !rangoVivoCompleto) return;
+    if (estado === 'calculando' || estado === 'cargando') return;
+    setConsulta({ desde, hasta });
+    setIntento((n) => n + 1);
+  };
+
+  // La página de geocercas ya pidió el reporte (botón «Calcular reporte» de
+  // Hunter): se aprovecha esa única solicitud y no se pide un segundo clic.
+  // Solo fija el rango la primera vez; cambiar la fecha después no consulta.
+  useEffect(() => {
+    if (!solicitado || consulta || !desde || !hasta) return;
+    if (!rangoVivoValido || !rangoVivoCompleto) return;
+    setConsulta({ desde, hasta });
+    setIntento((n) => n + 1);
+  }, [solicitado, consulta, desde, hasta, rangoVivoValido, rangoVivoCompleto]);
 
   const cargar = useCallback(async (cancelado) => {
     setError('');
@@ -217,6 +251,8 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
     }
   }, [empresaId, desdeConsulta, hastaConsulta, fuente]);
 
+  // Solo se ejecuta cuando `solicitar` fija un rango: abrir la pantalla o
+  // cambiar la fecha no lanza ninguna consulta.
   useEffect(() => {
     if (!empresaId || !rangoValido) return undefined;
     let cancel = false;
@@ -224,7 +260,9 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
     return () => { cancel = true; };
   }, [empresaId, rangoValido, cargar, intento]);
 
-  // Área (código de Zonar) y grupo de cada placa.
+  // Área (código de Zonar) y grupo de cada placa. En Zonar la etiqueta es la
+  // propia placa; en Hunter el identificador es el equipo_id, así que se
+  // muestra la unidad (placa) que el usuario reconoce.
   const infoPlaca = useMemo(() => {
     const info = {};
     vehicles.forEach((v) => {
@@ -232,15 +270,19 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
       if (!placa) return;
       info[placa] = { area: codigoArea(v.unidad || v.descripcion, placa) || v.descripcion || '', grupo: grupos[placa] || '' };
     });
+    hunterVehiculos.forEach((h) => {
+      info[h.placa] = { unidad: h.descripcion || h.placa, area: h.area || '', grupo: h.grupo || grupos[h.placa] || '' };
+    });
     visitas.forEach((v) => {
       if (!info[v.placa]) info[v.placa] = { area: v.area || codigoArea(v.unidad, v.placa), grupo: grupos[v.placa] || '' };
       else if (!info[v.placa].area) info[v.placa].area = v.area || codigoArea(v.unidad, v.placa);
+      if (fuente === 'hunter' && v.unidad && !info[v.placa].unidad) info[v.placa].unidad = v.unidad;
     });
     Object.keys(grupos).forEach((placa) => {
       if (info[placa]) info[placa].grupo = grupos[placa];
     });
     return info;
-  }, [vehicles, visitas, grupos]);
+  }, [vehicles, hunterVehiculos, visitas, grupos, fuente]);
 
   const geocercasDisponibles = useMemo(
     () => [...new Set(tabla.map((f) => f.geocerca))].sort((a, b) => a.localeCompare(b, 'es')),
@@ -313,7 +355,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
   const detalle = useMemo(() => {
     const q = buscar.trim().toLowerCase();
     if (!q) return visitasFiltradas;
-    return visitasFiltradas.filter((v) => `${v.placa} ${v.geocerca} ${v.unidad || ''}`.toLowerCase().includes(q));
+    return visitasFiltradas.filter((v) => `${v.placa} ${v.geocerca} ${v.unidad || ''} ${v.area || ''}`.toLowerCase().includes(q));
   }, [visitasFiltradas, buscar]);
   const totalPaginas = Math.max(1, Math.ceil(detalle.length / FILAS_DETALLE));
   const paginaActual = Math.min(paginaDetalle, totalPaginas);
@@ -361,17 +403,17 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
           <div className="ml-auto flex items-center gap-2">
             <button
               type="button"
-              onClick={() => { if (fuente === 'hunter') setConsultaHunter({ desde, hasta }); setIntento((n) => n + 1); }}
-              disabled={ocupado || !desde || !hasta || hasta < desde || diasEntre(String(desde).split('T')[0], String(hasta).split('T')[0]) >= MAX_DIAS || (fuente === 'hunter' && !rangoDiaCompleto(desde, hasta))}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:border-forest hover:text-forest disabled:opacity-40 transition-colors"
+              onClick={solicitar}
+              disabled={ocupado || !rangoVivoValido || !rangoVivoCompleto}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-forest px-2.5 py-1.5 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-40 transition-colors"
             >
-              <RotateCw size={13} /> Actualizar
+              <Calculator size={13} /> {consulta ? 'Recalcular' : 'Calcular reporte'}
             </button>
             <button
               type="button"
               onClick={descargarExcel}
-              disabled={estado !== 'ok' || !respaldoCompleto || (fuente === 'hunter' && (desde !== consultaHunter?.desde || hasta !== consultaHunter?.hasta))}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-forest px-2.5 py-1.5 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-40 transition-colors"
+              disabled={estado !== 'ok' || !respaldoCompleto || desde !== consulta?.desde || hasta !== consulta?.hasta}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:border-forest hover:text-forest disabled:opacity-40 transition-colors"
             >
               <FileSpreadsheet size={13} /> Descargar Excel (Data + Resumen)
             </button>
@@ -438,12 +480,21 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
             </select>
           </label>
         </div>
-        {desdeDia && hastaDia && !rangoValido ? (
+        {desde && hasta && !rangoVivoValido ? (
           <p className="text-[11px] text-amber-700">Elige un rango de máximo {MAX_DIAS} días con “Hasta” igual o posterior a “Desde”.</p>
         ) : null}
-        {fuente === 'hunter' && desde && hasta && !rangoDiaCompleto(desde, hasta) ? <p role="alert" className="text-xs text-amber-800">Hunter aún solo admite días completos en esta tabla: elige 00:00 a 23:59. No se mostrarán cifras del día completo como si correspondieran a un horario parcial.</p> : null}
-        {fuente === 'hunter' && consultaHunter && (desde !== consultaHunter.desde || hasta !== consultaHunter.hasta) ? <p role="status" className="text-xs text-amber-800">El rango cambió; pulsa Actualizar para solicitarlo. Los resultados visibles corresponden al rango anterior.</p> : null}
+        {fuente === 'hunter' && rangoVivoValido && !rangoVivoCompleto ? <p role="alert" className="text-xs text-amber-800">Hunter aún solo admite días completos en esta tabla: elige 00:00 a 23:59. No se mostrarán cifras del día completo como si correspondieran a un horario parcial.</p> : null}
+        {consulta && (desde !== consulta.desde || hasta !== consulta.hasta) ? <p role="status" className="text-xs text-amber-800">El rango cambió; pulsa «Calcular reporte» para solicitarlo. Los resultados visibles corresponden al rango anterior.</p> : null}
       </div>
+
+      {!consulta ? (
+        <AvisoCalcularReporte
+          onCalcular={solicitar}
+          mensaje={fuente === 'hunter'
+            ? 'Este reporte se consulta a Hunter solo cuando lo solicitas, unidad por unidad: puede tardar varios minutos. Nada se calcula hasta que pulses «Calcular reporte».'
+            : 'Este reporte se calcula solo cuando lo solicitas. Pulsa «Calcular reporte» para leer las visitas guardadas del rango elegido.'}
+        />
+      ) : null}
 
       {estado === 'calculando' ? (
         <div className="p-8 flex flex-col items-center gap-2 text-slate-500">
@@ -485,7 +536,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
       {estado === 'vacio' ? (
         <div className="p-8 text-center">
           <p className="text-sm font-semibold text-slate-600">Sin visitas a geocercas</p>
-          <p className="text-xs text-slate-400 mt-1">{fuente === 'hunter' ? 'No se obtuvieron visitas estimables con los datos disponibles. Esto no demuestra que ninguna unidad haya entrado.' : `Ninguna unidad entró a una geocerca entre ${fechaHoraCorta(desde)} y ${fechaHoraCorta(hasta)}.`}</p>
+          <p className="text-xs text-slate-400 mt-1">{fuente === 'hunter' ? 'No se obtuvieron visitas estimables con los datos disponibles. Esto no demuestra que ninguna unidad haya entrado.' : `Ninguna unidad entró a una geocerca entre ${fechaHoraCorta(desdeConsulta)} y ${fechaHoraCorta(hastaConsulta)}.`}</p>
         </div>
       ) : null}
 
@@ -517,7 +568,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
           </div>
 
           <div className="px-4 pb-1 text-[11px] text-slate-500">
-            Suma de <b>{etiquetaMetrica}</b> (horas) · {fechaHoraCorta(desde)}{desde !== hasta ? ` a ${fechaHoraCorta(hasta)}` : ''}
+            Suma de <b>{etiquetaMetrica}</b> (horas) · {fechaHoraCorta(desdeConsulta)}{desdeConsulta !== hastaConsulta ? ` a ${fechaHoraCorta(hastaConsulta)}` : ''}
             {' · '}columnas por <b>{columnas === 'division' ? 'división' : 'geocerca de campo'}</b>
           </div>
           <p className="px-4 pb-2 text-[10px] text-slate-400 leading-relaxed">
@@ -529,7 +580,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
             <table className="text-[11px] text-slate-700 border-collapse">
               <thead>
                 <tr className="bg-green-700 text-white">
-                  <th className="sticky left-0 z-10 bg-green-700 px-2 py-2 text-left font-bold min-w-[80px]">Placa</th>
+                  <th className="sticky left-0 z-10 bg-green-700 px-2 py-2 text-left font-bold min-w-[80px]">{fuente === 'hunter' ? 'Unidad' : 'Placa'}</th>
                   {matriz.geocercas.map((g) => (
                     <th key={g} className="px-2 py-2 text-right font-bold align-bottom min-w-[70px] max-w-[90px] leading-tight">{g}</th>
                   ))}
@@ -539,7 +590,10 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
               <tbody>
                 {filasMatriz.map((f) => (
                   <tr key={f.placa} className="border-b border-slate-50 hover:bg-green-50/60">
-                    <td className="sticky left-0 bg-white px-2 py-1.5 font-bold text-slate-800 whitespace-nowrap">{f.placa}</td>
+                    <td className="sticky left-0 bg-white px-2 py-1.5 font-bold text-slate-800 whitespace-nowrap" title={f.placa}>
+                      {f.unidad || f.placa}
+                      {f.area || f.grupo ? <small className="block font-normal text-[10px] font-medium text-slate-400">{f.grupo || f.area}</small> : null}
+                    </td>
                     {matriz.geocercas.map((g) => (
                       <td key={g} className={`px-2 py-1.5 text-right tabular-nums ${f.valores[g] ? 'text-slate-800' : 'text-slate-300'}`}>
                         {h2(f.valores[g] || 0)}
@@ -589,7 +643,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
                   <table className="w-full text-[11px] text-slate-700">
                     <thead>
                       <tr className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-400">
-                        {['Placa', 'Área / grupo', 'Geocerca', 'Fecha entrada', 'Hora entrada', 'Fecha salida', 'Hora salida', 'Duración', 'Apagado', 'Ralentí', 'Viajando'].map((c) => (
+                        {[fuente === 'hunter' ? 'Unidad' : 'Placa', 'Área / grupo', 'Geocerca', 'Fecha entrada', 'Hora entrada', 'Fecha salida', 'Hora salida', 'Duración', 'Apagado', 'Ralentí', 'Viajando'].map((c) => (
                           <th key={c} className="px-2 py-2 text-left font-bold whitespace-nowrap">{c}</th>
                         ))}
                       </tr>
@@ -601,7 +655,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
                         const info = infoPlaca[v.placa] || {};
                         return (
                           <tr key={`${v.placa}-${v.geocerca}-${v.entrada}-${i}`} className="border-t border-slate-50">
-                            <td className="px-2 py-1.5 font-bold whitespace-nowrap">{v.placa}</td>
+                            <td className="px-2 py-1.5 font-bold whitespace-nowrap" title={v.placa}>{v.unidad || v.placa}</td>
                             <td className="px-2 py-1.5 text-slate-500 whitespace-nowrap">{info.grupo || info.area || '—'}</td>
                             <td className="px-2 py-1.5 whitespace-nowrap">{v.geocerca}</td>
                             <td className="px-2 py-1.5 whitespace-nowrap">{fechaCorta(e.fecha)}</td>

@@ -413,6 +413,8 @@ export function armarMatriz(tabla, infoPlaca = {}, metrica = 'duracion_segundos'
   for (const f of tabla || []) {
     const fila = porPlaca.get(f.placa) || {
       placa: f.placa,
+      // Etiqueta visible: en Zonar es la placa; en Hunter (equipo_id) la unidad.
+      unidad: infoPlaca[f.placa]?.unidad || '',
       area: infoPlaca[f.placa]?.area || '',
       grupo: infoPlaca[f.placa]?.grupo || '',
       valores: {},
