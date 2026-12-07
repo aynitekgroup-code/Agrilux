@@ -1065,6 +1065,10 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
   // Hunter puede devolver tiempo sin estado (posición con ignición desconocida
   // o hueco). Se muestra solo si la fuente lo informa; en Zonar no aparece.
   const conSinReporte = filas.some((f) => f.sin_reporte_segundos != null);
+  // En Hunter el pivote desde visitas no tiene km ni puntos: si ninguna fila
+  // los informa, los totales deben decir «Sin dato», no un 0 que parezca medido.
+  const conKm = filas.some((f) => f.km_recorridos != null);
+  const conPuntos = filas.some((f) => f.puntos != null);
   const mensajePendiente =
     rango === 'todo' && !periodo?.desde
       ? 'Esta empresa todavía no tiene periodo cargado en agrotrack_posiciones, así que no hay cifras que mostrar.'
@@ -1352,8 +1356,12 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
                         <td className="px-3 py-2 text-right font-bold text-emerald-800">
                           {formatearDuracion(item.totales.permanencia_segundos)}
                         </td>
-                        <td className="px-3 py-2 text-right">{numero(item.totales.km_recorridos, 1)}</td>
-                        <td className="px-3 py-2 text-right text-slate-500">{numero(item.totales.puntos, 0)}</td>
+                        <td className="px-3 py-2 text-right">
+                          {conKm ? numero(item.totales.km_recorridos, 1) : <span className="text-slate-400">Sin dato</span>}
+                        </td>
+                        <td className="px-3 py-2 text-right text-slate-500">
+                          {conPuntos ? numero(item.totales.puntos, 0) : '—'}
+                        </td>
                         <td className="px-3 py-2 text-right">—</td>
                       </tr>
                     ) : (
@@ -1380,8 +1388,10 @@ function CardLotes({ empresaId, periodo, fuente, vehicles = [] }) {
                       <td className="px-3 py-2.5 text-right text-rose-600">{formatearDuracion(totales.sinReporte)}</td>
                     ) : null}
                     <td className="px-3 py-2.5 text-right">{formatearDuracion(totales.permanencia)}</td>
-                    <td className="px-3 py-2.5 text-right">{numero(totales.km, 1)}</td>
-                    <td className="px-3 py-2.5 text-right">{numero(totales.puntos, 0)}</td>
+                    <td className="px-3 py-2.5 text-right">
+                      {conKm ? numero(totales.km, 1) : <span className="font-normal text-slate-400">Sin dato</span>}
+                    </td>
+                    <td className="px-3 py-2.5 text-right">{conPuntos ? numero(totales.puntos, 0) : '—'}</td>
                     <td className="px-3 py-2.5 text-right">—</td>
                   </tr>
                 </tfoot>
