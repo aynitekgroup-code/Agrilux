@@ -45,7 +45,10 @@ Mercado inicial: empresas productoras de palta Hass en Perú. Colaboración: ing
 | 6 | Asistente conversacional por WhatsApp (consulta la base, distingue medido/estimado/recomendado, confirma/descarta alertas) | ✅ |
 | 7 | Pruebas, `.env.example`, manual de instalación y despliegue, documentación | ✅ |
 
-**No desplegado desde esta implementación** (requiere SQL Editor o CLI con token): migraciones V1 y V2, Edge Functions, secretos, cron y plantillas de Meta. Ver `docs/sentinel-manual-instalacion.md`.
+**Estado del despliegue (08/12/2026)**
+
+- ✅ Migraciones **V1** (`202612050001_sentinel.sql`) y **V2** (`202612080002_sentinel_v2.sql`) **aplicadas** en `rtznwwggggjcjfjzqsax` desde el SQL Editor y verificadas: 8 tablas `sentinel_*` con RLS activo, 3+3+1+2 políticas nuevas, bucket `sentinel-fotos` con sus 2 políticas, funciones `sentinel_acceso`, `sentinel_registrar`, `sentinel_puede_configurar` y `sentinel_empresa_de_telefono`, trigger V1 retirado (la evaluación ahora la hace el motor compartido).
+- ⏳ Pendiente: desplegar las Edge Functions `sentinel-ingest` y `sentinel-whatsapp`, sus secretos, el cron opcional y las plantillas de Meta. Ver `docs/sentinel-manual-instalacion.md`.
 
 ### Archivos por fase
 

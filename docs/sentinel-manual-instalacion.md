@@ -13,10 +13,14 @@ Guía paso a paso para instalar Sentinel AI (IoT + riesgos + WhatsApp) en un pro
 
 ## 1. Base de datos (SQL Editor, en este orden)
 
+> **Estado: ya aplicadas el 08/12/2026 en el proyecto `rtznwwggggjcjfjzqsax`** (pasos 1 a 3 ejecutados y verificados). Los pasos siguientes siguen pendientes. Si se instala en otro proyecto, ejecutar en este orden:
+
 1. `scripts/onboarding-es-miembro.sql` — solo si nunca se instaló (`onboarding_es_miembro`/`onboarding_es_admin`).
 2. `supabase/migrations/202612050001_sentinel.sql` — esquema V1 (dispositivos, mediciones, alertas, observaciones, RLS, bucket `sentinel-fotos`).
 3. `supabase/migrations/202612080002_sentinel_v2.sql` — esquema V2 (GPS/fundo/cultivo/intervalo, sensores foliares, origen simulador, alertas con nivel/explicación/validación, reglas versionadas, destinatarios con consentimiento, historial de mensajes y conversación, `sentinel_empresa_de_telefono`).
 4. `scripts/cron-sentinel.sql` — **opcional**: alertas cada 30 min y reporte diario. Reemplazar `REEMPLAZA_CRON_SECRET` y `REEMPLAZA_EMPRESA_ID` antes de ejecutar.
+
+> La V1 **no es idempotente** en las políticas de storage: si ya existe `sentinel_fotos_select`, ejecutarla de nuevo termina en error `42710` en esa última línea (lo demás ya quedó aplicado). En una base limpia no hay problema.
 
 Verificación:
 
