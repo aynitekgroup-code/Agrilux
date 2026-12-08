@@ -37,6 +37,7 @@ import FleetGeofenceStatus from '../../components/gestion/fleet/FleetGeofenceSta
 import FleetGeofenceReports from '../../components/gestion/fleet/FleetGeofenceReports';
 import FleetGeofenceSummary from '../../components/gestion/fleet/FleetGeofenceSummary';
 import FleetTablaDiariaGeocercas from '../../components/gestion/fleet/FleetTablaDiariaGeocercas';
+import FuelReportsZonar from '../../components/gestion/fleet/FuelReportsZonar';
 import ErrorBoundary from '../../components/gestion/fleet/ErrorBoundary';
 import VigiaFlota from '../../components/gestion/fleet/VigiaFlota';
 import BriefingFlota from '../../components/gestion/fleet/BriefingFlota';
@@ -673,21 +674,15 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
         <div className="space-y-4">
           <SectionHeading
             title="Control de combustible"
-            description="Consulta de combustible. Esta sección aún no tiene una fuente de datos conectada."
+            description="Los cinco reportes de combustible de Zonar con el mismo formato: disponibilidad, historial de niveles, cambios, rendimiento y eficiencia. Cada reporte se calcula solo cuando se pide."
           >
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide">
-              <Bell size={12} /> Sin fuente de datos
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide">
+              <Database size={12} /> Datos de demostración
             </span>
           </SectionHeading>
-          <PanelSinDatos
-            titulo="Todavía no hay fuente real de combustible"
-            descripcion="Los niveles de tanque, el consumo y las anomalías requieren un sensor de nivel o el registro de cargas con su comprobante. Mientras no exista esa fuente no mostramos cifras, para no presentar números inventados como reales."
-            puntos={[
-              'Nivel de tanque por vehículo: no hay sensor conectado.',
-              'Cargas y consumos: se mostrarán con los registros reales (hoy no hay ninguno en la base).',
-              'Comparación real vs. estimada y anomalías: dependen del historial de cargas.',
-            ]}
-            nota="La Consola principal conserva su indicador demostrativo de combustible mientras no haya fuente real (así se pidió)."
+          <FuelReportsZonar
+            vehicles={vehiclesFuente}
+            periodo={conDatosReales ? panel.periodo : null}
           />
         </div>
       ) : null}
