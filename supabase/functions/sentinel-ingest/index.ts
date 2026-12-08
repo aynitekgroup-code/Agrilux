@@ -22,10 +22,15 @@ Deno.serve(async (req) => {
       || !valido(d.temperatura_aire, -40, 85) || !valido(d.humedad_relativa, 0, 100)
       || !valido(d.humedad_suelo, 0, 100) || !valido(d.temperatura_suelo, -55, 125)
       || !valido(d.bateria_v, 0, 30)
+      || !valido(d.temperatura_foliar, -40, 85) || !valido(d.humedad_foliar, 0, 100)
+      || (d.gps_lat != null && (typeof d.gps_lat !== 'number' || d.gps_lat < -90 || d.gps_lat > 90))
+      || (d.gps_lon != null && (typeof d.gps_lon !== 'number' || d.gps_lon < -180 || d.gps_lon > 180))
+      || (d.origen != null && !['dispositivo', 'simulador'].includes(d.origen))
       || (d.foliar_mojado != null && typeof d.foliar_mojado !== 'boolean')
       || (d.humedad_suelo != null && !['relativa', 'volumetrica_calibrada'].includes(d.suelo_tipo))
       || (d.suelo_tipo != null && !['relativa', 'volumetrica_calibrada'].includes(d.suelo_tipo))
-      || [d.temperatura_aire, d.humedad_relativa, d.humedad_suelo, d.temperatura_suelo, d.foliar_mojado, d.bateria_v].every((x) => x == null)) {
+      || [d.temperatura_aire, d.humedad_relativa, d.humedad_suelo, d.temperatura_suelo,
+          d.temperatura_foliar, d.humedad_foliar, d.foliar_mojado, d.bateria_v].every((x) => x == null)) {
       return json({ error: 'Medición inválida' }, 422);
     }
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
@@ -40,6 +45,10 @@ Deno.serve(async (req) => {
       humedad_relativa: d.humedad_relativa ?? null, humedad_suelo: d.humedad_suelo ?? null,
       suelo_tipo: d.suelo_tipo ?? null, temperatura_suelo: d.temperatura_suelo ?? null,
       foliar_mojado: d.foliar_mojado ?? null, bateria_v: d.bateria_v ?? null,
+      temperatura_foliar: d.temperatura_foliar ?? null, humedad_foliar: d.humedad_foliar ?? null,
+      gps_lat: d.gps_lat ?? null, gps_lon: d.gps_lon ?? null,
+      // Los datos del simulador se marcan aquí; nunca se confunden con hardware real.
+      origen: d.origen === 'simulador' ? 'simulador' : 'dispositivo',
     });
     if (err?.code === '23505') return json({ ok: true, duplicado: true });
     if (err) return json({ error: 'No se pudo guardar la medición' }, 500);
