@@ -4,6 +4,7 @@ import { supabase } from './supabase';
 import { prepararRecorrido } from '../../agentes/hunter/parse-core.mjs';
 import { estimarHunterPorGeocerca } from './hunterGeocercasEstimadas';
 import { visitasDesdeEstimacion, tablaDesdeVisitas } from './hunterVisitas';
+import { filtrarUnidadesHunter } from './hunterFiltroUnidades';
 
 /**
  * Visitas de Hunter para el rango de días pedido, consultando a Hunter por
@@ -12,6 +13,12 @@ import { visitasDesdeEstimacion, tablaDesdeVisitas } from './hunterVisitas';
  *
  * No hay cálculo previo en base: cada consulta tarda unos segundos, así que el
  * llamador debe mostrar el progreso (hechas / total).
+ *
+ * `filtro` acota el padrón ANTES de consultar (pedido del 08/12/2026: «Hunter
+ * sigue calculando todas las unidades y demora mucho, no es necesario ese
+ * cálculo»): con `filtro.unidad` solo se consulta esa unidad y con
+ * `filtro.grupo` solo las unidades de ese grupo/área. Sin filtro se mantiene
+ * el reporte completo de todas las unidades.
  */
 
 function diasDe(desdeDia, hastaDia) {
@@ -23,21 +30,27 @@ function diasDe(desdeDia, hastaDia) {
   return dias;
 }
 
-export async function leerVisitasHunterDia(empresaId, { desdeDia, hastaDia, onProgreso = () => {}, cancelado = () => false } = {}) {
+export async function leerVisitasHunterDia(empresaId, { desdeDia, hastaDia, filtro = null, onProgreso = () => {}, cancelado = () => false } = {}) {
   if (!empresaId || !desdeDia || !hastaDia) return { visitas: [], tabla: [], errores: [] };
-  const [{ data: unidades, error: errUnidades }, geocercas, { data: areas }] = await Promise.all([
+  const [{ data: unidades, error: errUnidades }, geocercas, { data: areas }, { data: gruposEquipo }] = await Promise.all([
     supabase.from('agrotrack_hunter_estado_vivo').select('equipo_id,unidad').eq('empresa_id', empresaId).order('unidad').limit(1000),
     listarGeocercas(empresaId),
     supabase.from('agrotrack_hunter_areas').select('equipo_id,area').eq('empresa_id', empresaId).limit(1000),
+    supabase.from('agrotrack_hunter_grupos').select('equipo_id,grupo').eq('empresa_id', empresaId).limit(1000),
   ]);
   if (errUnidades) throw new Error('No se pudo cargar el padrón Hunter.');
   if (!unidades?.length) throw new Error('No hay unidades Hunter disponibles para esta empresa.');
   const validas = (geocercas || []).filter((g) => ['Polygon', 'MultiPolygon'].includes(g.geometria?.type) && Array.isArray(g.geometria?.coordinates));
   if (!validas.length) throw new Error('No hay geocercas activas con geometría disponible.');
   const areaPorEquipo = new Map((areas || []).map((a) => [a.equipo_id, a.area]));
+  const grupoPorEquipo = new Map();
+  (gruposEquipo || []).forEach((g) => { if (!grupoPorEquipo.has(g.equipo_id)) grupoPorEquipo.set(g.equipo_id, g.grupo); });
+  // Acotar el padrón: solo se consulta lo que el reporte va a mostrar.
+  const candidatas = filtrarUnidadesHunter(unidades, { areaPorEquipo, grupoPorEquipo }, filtro);
+  if (!candidatas.length) return { visitas: [], tabla: [], errores: [], filtradas: true };
   const tareas = [];
   for (const dia of diasDe(desdeDia, hastaDia)) {
-    for (const u of unidades) tareas.push({ dia, unidad: u });
+    for (const u of candidatas) tareas.push({ dia, unidad: u });
   }
   const visitas = [];
   const errores = [];
