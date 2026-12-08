@@ -38,12 +38,23 @@ Mercado inicial: empresas productoras de palta Hass en Perú. Colaboración: ing
 | Fase | Contenido | Estado |
 |---|---|---|
 | 1 | Análisis y este plan | ✅ |
-| 2 | Migración V2 (columnas GPS/fundo/cultivo/intervalo, sensores foliares, tablas de reglas/destinatarios/mensajes/conversación), extensión de `sentinel-ingest`, **simulador IoT** | en curso |
-| 3 | Dashboard: vista general de fundos, mapa, semáforo de riesgos, conectividad, batería, filtros, exportación | pendiente |
-| 4 | Motor de riesgos (8 riesgos × 4 niveles, duración, tendencias, explicación) + **panel agronómico** (reglas versionadas y aprobadas, validación/descarte, falsas alarmas, precisión) | pendiente |
-| 5 | WhatsApp Cloud API: alertas, reportes diario/semanal, destinatarios con consentimiento, deduplicación, reintentos, historial, modo simulación | pendiente |
-| 6 | Asistente conversacional por WhatsApp (consulta la base, distingue medido/estimado/recomendado, confirma/descarta alertas) | pendiente |
-| 7 | Pruebas, `.env.example`, manual de instalación y despliegue, documentación | pendiente |
+| 2 | Migración V2 (columnas GPS/fundo/cultivo/intervalo, sensores foliares, tablas de reglas/destinatarios/mensajes/conversación), extensión de `sentinel-ingest`, **simulador IoT** | ✅ |
+| 3 | Dashboard: vista general de fundos, mapa, semáforo de riesgos, conectividad, batería, filtros, exportación | ✅ |
+| 4 | Motor de riesgos (8 riesgos × 4 niveles, duración, tendencias, explicación) + **panel agronómico** (reglas versionadas y aprobadas, validación/descarte, falsas alarmas, precisión) | ✅ |
+| 5 | WhatsApp Cloud API: alertas, reportes diario/semanal, destinatarios con consentimiento, deduplicación, reintentos, historial, modo simulación | ✅ |
+| 6 | Asistente conversacional por WhatsApp (consulta la base, distingue medido/estimado/recomendado, confirma/descarta alertas) | ✅ |
+| 7 | Pruebas, `.env.example`, manual de instalación y despliegue, documentación | ✅ |
+
+**No desplegado desde esta implementación** (requiere SQL Editor o CLI con token): migraciones V1 y V2, Edge Functions, secretos, cron y plantillas de Meta. Ver `docs/sentinel-manual-instalacion.md`.
+
+### Archivos por fase
+
+- Fase 2: `supabase/migrations/202612080002_sentinel_v2.sql`, `supabase/functions/sentinel-ingest/index.ts`, `scripts/sentinel-simulador.mjs`.
+- Fase 3: `src/modules/sentinel/SentinelDashboard.jsx`, `src/lib/sentinelV2.js`.
+- Fase 4: `supabase/functions/sentinel-whatsapp/riesgos.js`, `src/modules/sentinel/PanelAgronomico.jsx`.
+- Fase 5: `supabase/functions/sentinel-whatsapp/mensajes.js` e `index.ts`.
+- Fase 6: `supabase/functions/sentinel-whatsapp/asistente.js`.
+- Fase 7: `.env.example`, `docs/sentinel-api-esp32.md`, `docs/sentinel-manual-instalacion.md`, `scripts/cron-sentinel.sql`, `tests/sentinel*.test.mjs` (383 pruebas en total).
 
 ## 4. Pruebas de aceptación (MVP)
 
