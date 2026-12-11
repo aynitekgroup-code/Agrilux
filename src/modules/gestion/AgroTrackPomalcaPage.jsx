@@ -42,10 +42,10 @@ import ErrorBoundary from '../../components/gestion/fleet/ErrorBoundary';
 import VigiaFlota from '../../components/gestion/fleet/VigiaFlota';
 import BriefingFlota from '../../components/gestion/fleet/BriefingFlota';
 import RemoteCutModal from '../../components/gestion/fleet/RemoteCutModal';
+import RemoteControlZonar from '../../components/gestion/fleet/RemoteControlZonar';
 import FleetAlerts from '../../components/gestion/fleet/FleetAlerts';
 import ModulesOverview from '../../components/gestion/fleet/ModulesOverview';
 import PreguntarAgrilux from '../../components/gestion/PreguntarAgrilux';
-import { PanelSinDatos } from '../../components/gestion/fleet/reportesComunes';
 import ReportesPage from './ReportesPage';
 import { FLEET } from '../../components/gestion/fleet/fleetTokens';
 
@@ -74,12 +74,6 @@ function SectionHeading({ title, description, children }) {
     </div>
   );
 }
-
-/**
- * PanelSinDatos (estado honesto de una sección sin fuente real de datos) se
- * importa de reportesComunes.jsx para que la consola y el catálogo de
- * reportes se vean idénticos.
- */
 
 /**
  * La entrada normal a /gestion/vehiculos-flota abre el mapa. Cualquier
@@ -690,22 +684,16 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
       {section === 'corte' ? (
         <div className="space-y-4">
           <SectionHeading
-            title="Corte remoto"
-            description="Bloqueo y desbloqueo del motor, órdenes pendientes y su trazabilidad."
+            title="Control remoto"
+            description="Mismo panel que Zonar (Mapas → Control Remoto): elige la unidad, elige la salida y envía. Sin canal de comandos real, el envío queda registrado como demostración."
           >
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide">
-              <Bell size={12} /> Sin fuente de datos
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide">
+              <Database size={12} /> Demostración · sin comando real
             </span>
           </SectionHeading>
-          <PanelSinDatos
-            titulo="Todavía no hay fuente real de corte remoto"
-            descripcion="Cortar el motor a distancia exige un rastreador que acepte comandos y una tabla de órdenes auditada en Supabase. Ninguna de las dos existe hoy, así que no mostramos órdenes ni estados de bloqueo."
-            puntos={[
-              'Órdenes de bloqueo / desbloqueo: no existe la tabla de órdenes.',
-              'Estado de bloqueo por unidad: no viene de agrotrack_posiciones.',
-              'Trazabilidad de quién aplicó el corte: pendiente de definir.',
-            ]}
-            nota="Las órdenes simuladas que aparecen en la Consola principal se mantienen solo como demostración (así se pidió)."
+          <RemoteControlZonar
+            vehicles={vehiclesFuente}
+            responsable={user?.nombre || 'Supervisor de flota'}
           />
         </div>
       ) : null}

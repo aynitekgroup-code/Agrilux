@@ -100,6 +100,9 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
   const [hasta, setHasta] = useState('');
   const [geocerca, setGeocerca] = useState('');
   const [grupo, setGrupo] = useState('');
+  // Unidad concreta (placa en Zonar, equipo en Hunter): con filtro activo
+  // Hunter solo consulta esa unidad en lugar de todo el padrón.
+  const [unidad, setUnidad] = useState('');
   // Columnas de la tabla dinámica: por división (lo que reporta Zonar) o por
   // geocerca de campo (más detalle). Nunca las dos juntas: una división
   // agrupa varios campos y se duplicaría la información.
@@ -110,6 +113,8 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
   const [progreso, setProgreso] = useState(null);
   const [error, setError] = useState('');
   const [avisos, setAvisos] = useState([]);
+  // Motivo del estado vacío cuando el filtro acotó el reporte a cero unidades.
+  const [mensajeVacio, setMensajeVacio] = useState('');
   const [respaldoCompleto, setRespaldoCompleto] = useState(false);
   const [visitas, setVisitas] = useState([]);
   const [tabla, setTabla] = useState([]);
@@ -129,6 +134,10 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
 
   const desdeConsulta = consulta?.desde || '';
   const hastaConsulta = consulta?.hasta || '';
+  // Filtros con los que se lanzó la consulta: Hunter los aplica ANTES de
+  // consultar; si el usuario los cambia después hay que volver a calcular.
+  const grupoConsulta = consulta?.grupo || '';
+  const unidadConsulta = consulta?.unidad || '';
   const desdeDia = String(desdeConsulta || '').split('T')[0];
   const hastaDia = String(hastaConsulta || '').split('T')[0];
 
@@ -183,7 +192,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
   const solicitar = () => {
     if (!rangoVivoValido || !rangoVivoCompleto) return;
     if (estado === 'calculando' || estado === 'cargando') return;
-    setConsulta({ desde, hasta });
+    setConsulta({ desde, hasta, grupo, unidad });
     setIntento((n) => n + 1);
   };
 
@@ -193,28 +202,32 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
   useEffect(() => {
     if (!solicitado || consulta || !desde || !hasta) return;
     if (!rangoVivoValido || !rangoVivoCompleto) return;
-    setConsulta({ desde, hasta });
+    setConsulta({ desde, hasta, grupo, unidad });
     setIntento((n) => n + 1);
-  }, [solicitado, consulta, desde, hasta, rangoVivoValido, rangoVivoCompleto]);
+  }, [solicitado, consulta, desde, hasta, grupo, unidad, rangoVivoValido, rangoVivoCompleto]);
 
   const cargar = useCallback(async (cancelado) => {
     setError('');
     setAvisos([]);
+    setMensajeVacio('');
     setRespaldoCompleto(false);
     setEstado('calculando');
     setProgreso(null);
     try {
       if (fuente === 'hunter') {
-        // Hunter no tiene cálculo previo en base: se consulta por equipo y día.
+        // Hunter no tiene cálculo previo en base: se consulta por equipo y día,
+        // pero SOLO para las unidades que el filtro del reporte va a mostrar.
         setEstado('cargando');
-        const { visitas: vs, tabla: tb, errores } = await leerVisitasHunterDia(empresaId, {
+        const { visitas: vs, tabla: tb, errores, filtradas } = await leerVisitasHunterDia(empresaId, {
           desdeDia, hastaDia, cancelado,
+          filtro: { unidad: unidadConsulta, grupo: grupoConsulta },
           onProgreso: (hechas, total, actual) => { if (!cancelado()) setProgreso({ hechas, total, actual }); },
         });
         if (cancelado()) return;
         setVisitas(vs);
         setTabla(tb);
         setRespaldoCompleto(errores.length === 0);
+        setMensajeVacio(filtradas ? 'Ninguna unidad coincide con el filtro elegido; no se consultó Hunter.' : '');
         const avisos = [];
         if (errores.length) avisos.push(`${errores.length} consultas a Hunter fallaron; el resumen puede estar incompleto.`);
         if (diasEntre(desdeDia, hastaDia) > 3) avisos.push(`Rango de ${diasEntre(desdeDia, hastaDia) + 1} días: Hunter se consulta día por día y puede tardar varios minutos.`);
@@ -249,7 +262,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
       setError(e?.message || 'No se pudo cargar la tabla de geocercas.');
       setEstado('error');
     }
-  }, [empresaId, desdeConsulta, hastaConsulta, fuente]);
+  }, [empresaId, desdeConsulta, hastaConsulta, grupoConsulta, unidadConsulta, fuente]);
 
   // Solo se ejecuta cuando `solicitar` fija un rango: abrir la pantalla o
   // cambiar la fecha no lanza ninguna consulta.
@@ -293,14 +306,35 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
     [infoPlaca],
   );
 
+  // Unidades ofrecidas en el filtro: el padrón del proveedor (Hunter: equipo;
+  // Zonar: placa) más las que aparezcan en los resultados. Con una elegida,
+  // Hunter solo consulta esa unidad en lugar de todo el padrón.
+  const unidadesDisponibles = useMemo(() => {
+    const mapa = new Map();
+    const agregar = (valor, etiqueta) => {
+      const v = String(valor || '').trim();
+      if (!v || mapa.has(v)) return;
+      mapa.set(v, String(etiqueta || '').trim() || v);
+    };
+    if (fuente === 'hunter') hunterVehiculos.forEach((h) => agregar(h.placa, h.descripcion));
+    else vehicles.forEach((v) => agregar(v.placa || v.id, v.unidad || v.descripcion));
+    [...tabla, ...visitas].forEach((f) => {
+      const i = infoPlaca[f.placa] || {};
+      agregar(f.placa, i.unidad || f.unidad || f.placa);
+    });
+    return [...mapa.entries()].map(([valor, etiqueta]) => ({ valor, etiqueta }))
+      .sort((a, b) => a.etiqueta.localeCompare(b.etiqueta, 'es'));
+  }, [fuente, hunterVehiculos, vehicles, tabla, visitas, infoPlaca]);
+
   const pasaFiltros = useCallback((placa, geo) => {
     if (geocerca && geo !== geocerca) return false;
+    if (unidad && placa !== unidad) return false;
     if (grupo) {
       const i = infoPlaca[placa] || {};
       if ((i.grupo || i.area) !== grupo) return false;
     }
     return true;
-  }, [geocerca, grupo, infoPlaca]);
+  }, [geocerca, grupo, unidad, infoPlaca]);
 
   const tablaFiltrada = useMemo(() => tabla.filter((f) => pasaFiltros(f.placa, f.geocerca)), [tabla, pasaFiltros]);
   const visitasFiltradas = useMemo(() => visitas.filter((v) => pasaFiltros(v.placa, v.geocerca)), [visitas, pasaFiltros]);
@@ -459,8 +493,16 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
             <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">Grupo / área</span>
             <select value={grupo} onChange={(e) => setGrupo(e.target.value)}
               className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 bg-white max-w-[200px]">
-              <option value="">Todas las unidades</option>
+              <option value="">Todos los grupos</option>
               {gruposDisponibles.map((g) => <option key={g} value={g}>{g}</option>)}
+            </select>
+          </label>
+          <label className="min-w-0">
+            <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">Unidad</span>
+            <select value={unidad} onChange={(e) => setUnidad(e.target.value)}
+              className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 bg-white max-w-[220px]">
+              <option value="">Todas las unidades</option>
+              {unidadesDisponibles.map((u) => <option key={u.valor} value={u.valor}>{u.etiqueta}</option>)}
             </select>
           </label>
           <label className="min-w-0">
@@ -485,13 +527,14 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
         ) : null}
         {fuente === 'hunter' && rangoVivoValido && !rangoVivoCompleto ? <p role="alert" className="text-xs text-amber-800">Hunter aún solo admite días completos en esta tabla: elige 00:00 a 23:59. No se mostrarán cifras del día completo como si correspondieran a un horario parcial.</p> : null}
         {consulta && (desde !== consulta.desde || hasta !== consulta.hasta) ? <p role="status" className="text-xs text-amber-800">El rango cambió; pulsa «Calcular reporte» para solicitarlo. Los resultados visibles corresponden al rango anterior.</p> : null}
+        {fuente === 'hunter' && consulta && (grupo !== grupoConsulta || unidad !== unidadConsulta) ? <p role="status" className="text-xs text-amber-800">El filtro cambió; pulsa «Calcular reporte» para consultarlo a Hunter con {unidad ? `la unidad ${unidadesDisponibles.find((u) => u.valor === unidad)?.etiqueta || unidad}` : 'ese grupo'}. Lo visible ahora se calculó con el filtro anterior.</p> : null}
       </div>
 
       {!consulta ? (
         <AvisoCalcularReporte
           onCalcular={solicitar}
           mensaje={fuente === 'hunter'
-            ? 'Este reporte se consulta a Hunter solo cuando lo solicitas, unidad por unidad: puede tardar varios minutos. Nada se calcula hasta que pulses «Calcular reporte».'
+            ? 'Este reporte se consulta a Hunter solo cuando lo solicitas y únicamente para las unidades del filtro (grupo/área o unidad): elige filtro y no se consulta el resto del padrón. Con «Todas las unidades» se consulta el padrón completo y puede tardar varios minutos. Nada se calcula hasta que pulses «Calcular reporte».'
             : 'Este reporte se calcula solo cuando lo solicitas. Pulsa «Calcular reporte» para leer las visitas guardadas del rango elegido.'}
         />
       ) : null}
@@ -535,8 +578,8 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
 
       {estado === 'vacio' ? (
         <div className="p-8 text-center">
-          <p className="text-sm font-semibold text-slate-600">Sin visitas a geocercas</p>
-          <p className="text-xs text-slate-400 mt-1">{fuente === 'hunter' ? 'No se obtuvieron visitas estimables con los datos disponibles. Esto no demuestra que ninguna unidad haya entrado.' : `Ninguna unidad entró a una geocerca entre ${fechaHoraCorta(desdeConsulta)} y ${fechaHoraCorta(hastaConsulta)}.`}</p>
+          <p className="text-sm font-semibold text-slate-600">{mensajeVacio ? 'Sin unidades que mostrar' : 'Sin visitas a geocercas'}</p>
+          <p className="text-xs text-slate-400 mt-1">{mensajeVacio || (fuente === 'hunter' ? 'No se obtuvieron visitas estimables con los datos disponibles. Esto no demuestra que ninguna unidad haya entrado.' : `Ninguna unidad entró a una geocerca entre ${fechaHoraCorta(desdeConsulta)} y ${fechaHoraCorta(hastaConsulta)}.`)}</p>
         </div>
       ) : null}
 

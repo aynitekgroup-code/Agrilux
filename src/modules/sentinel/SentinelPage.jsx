@@ -4,8 +4,10 @@ import { useAuth } from '../../lib/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { llamarIaGestion } from '../../lib/agrotrackIa';
 import { datosDemo, evaluarSentinel, minutosFoliar, REGLAS_INICIALES } from '../../lib/sentinel';
+import SentinelDashboard from './SentinelDashboard';
+import PanelAgronomico from './PanelAgronomico';
 
-const TABS = ['Monitoreo', 'Historial', 'Alertas IA', 'Dispositivos'];
+const TABS = ['Vista general', 'Monitoreo', 'Historial', 'Alertas IA', 'Dispositivos', 'Panel agrónomo'];
 const card = 'rounded-2xl border border-slate-200 bg-white p-4 shadow-sm';
 const input = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
 const button = 'rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
@@ -160,11 +162,13 @@ export default function SentinelPage() {
     {dispositivos.length > 0 && <label className="block text-sm font-semibold">Estación<select className={`${input} mt-1`} value={seleccion} onChange={(e) => setSeleccion(e.target.value)}>{dispositivos.map((d) => <option key={d.id} value={d.id}>{d.nombre} · {d.identificador}{d.simulado ? ' · DEMOSTRACIÓN' : ''}</option>)}</select></label>}
     {dispositivo?.simulado && <p role="status" className="rounded-lg bg-amber-100 p-3 text-sm font-bold text-amber-900">DEMOSTRACIÓN: lecturas ficticias generadas localmente. No representan una estación real.</p>}
     {cargando && <p role="status">Cargando…</p>}
+    {tab === 'Vista general' && <SentinelDashboard empresa={empresa} />}
+    {tab === 'Panel agrónomo' && <PanelAgronomico empresa={empresa} />}
     {tab === 'Dispositivos' && <section className={`${card} space-y-4`}><h2 className="font-bold">Registrar estación</h2><form onSubmit={guardar} className="grid gap-3 sm:grid-cols-2">
       {[['identificador','Identificador'],['nombre','Nombre'],['sector','Fundo o sector'],['variedad','Variedad de palta'],['plantas','Número estimado de plantas'],['fecha_instalacion','Fecha de instalación']].map(([k,l]) => <label key={k} className="text-sm">{l}<input required className={`${input} mt-1`} type={k === 'plantas' ? 'number' : k === 'fecha_instalacion' ? 'date' : 'text'} min={k === 'plantas' ? '0' : undefined} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>)}
       <label className="text-sm"><input type="checkbox" checked={form.simulado} onChange={(e) => setForm({ ...form, simulado: e.target.checked })} /> Crear estación de demostración</label><button className={button}>Registrar</button>
     </form><p className="text-xs text-slate-500">Las estaciones reales reciben una credencial individual. El estado de conexión se determina por la última medición.</p></section>}
-    {!dispositivo && tab !== 'Dispositivos' && <p className={card}>Registre una estación en «Dispositivos» para comenzar.</p>}
+    {!dispositivo && ['Monitoreo', 'Historial', 'Alertas IA'].includes(tab) && <p className={card}>Registre una estación en «Dispositivos» para comenzar.</p>}
     {dispositivo && tab === 'Monitoreo' && <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {[['Temperatura ambiental', fmt(ultima?.temperatura_aire, '°C')], ['Humedad relativa', fmt(ultima?.humedad_relativa, '%')], [ultima?.suelo_tipo === 'volumetrica_calibrada' ? 'Suelo volumétrica calibrada' : 'Suelo relativa (no volumétrica)', fmt(ultima?.humedad_suelo, '%')], ['Temperatura del suelo', fmt(ultima?.temperatura_suelo, '°C')], ['Mojado foliar observado (24 h)', foliar == null ? 'Sin dato' : `${foliar} min`], ['Batería', fmt(ultima?.bateria_v, 'V')], ['Conexión', dispositivo.simulado ? 'Simulada' : ultima ? (enLinea ? 'Conectado' : 'Sin reporte reciente') : 'Sin dato'], ['Última actualización', ultima ? new Date(ultima.fecha).toLocaleString('es-PE', { timeZone: 'America/Lima' }) : 'Sin dato']].map(([k,v]) => <article key={k} className={card}><h2 className="text-sm text-slate-500">{k}</h2><p className="mt-2 text-xl font-bold">{v}</p></article>)}
       <p className="sm:col-span-2 lg:col-span-4 text-xs text-slate-500">Mojado foliar: suma intervalos de hasta 15 min con dos lecturas mojadas; no incluye períodos sin datos.</p>
