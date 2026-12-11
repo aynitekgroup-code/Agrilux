@@ -1,5 +1,5 @@
 /**
- * src/lib/hunterReportesPuro.js
+ * src/features/agrotrack-fleet/lib/hunterReportesPuro.js
  * Utilidades sin React para los reportes de resúmenes Hunter. No consultan
  * nada: solo convierten y agregan lo que ya llegó de la base.
  */

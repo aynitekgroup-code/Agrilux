@@ -5,7 +5,7 @@ import {
   numeroHunter,
   ordenarFilasReporte,
   totalesReporte,
-} from '../src/lib/hunterReportesPuro.js';
+} from '../src/features/agrotrack-fleet/lib/hunterReportesPuro.js';
 
 test('numeroHunter acepta número, texto con punto/coma y objeto de Hunter', () => {
   assert.equal(numeroHunter(100.52), 100.52);

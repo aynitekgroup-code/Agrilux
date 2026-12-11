@@ -9,7 +9,7 @@ import {
   numeroHunter,
   ordenarFilasReporte,
   totalesReporte,
-} from '../../../lib/hunterReportesPuro';
+} from '../../../features/agrotrack-fleet/lib/hunterReportesPuro';
 
 const fecha = (v) => new Date(v).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'short' });
 const diaLima = (v) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(v));
