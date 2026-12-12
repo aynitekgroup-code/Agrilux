@@ -23,3 +23,10 @@ export function generarReportesCsv(resultado) {
       ['Dirección fin', 'direccion_fin']], resultado.viajes),
   };
 }
+
+export function generarDetalleGeocercasCsv(puntos) {
+  return csv([['Unidad', 'unidad'], ['Área', 'area'], ['Fecha hora Perú', 'fecha'],
+    ['Latitud', 'latitud'], ['Longitud', 'longitud'], ['Geocerca (según posición)', 'geocerca'],
+    ['Dirección', 'direccion'], ['Velocidad km/h', 'velocidad_kmh'], ['Ignición', 'ignicion'],
+    ['Evento', 'evento']], puntos);
+}
