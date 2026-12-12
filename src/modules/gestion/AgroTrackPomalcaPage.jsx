@@ -542,7 +542,6 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
           </div>}
           {proveedorReportes === 'zonar' && <div id="reportes-zonar" className="scroll-mt-4 space-y-4">
           {reporteActivo === 'zonar-kilometros' && <div id="zonar-kilometros" className="scroll-mt-24"><FleetKilometrosDiarios empresaId={empresa_activa_id} vehicles={vehiclesFuente} /></div>}
-          {reporteActivo === 'zonar-conduccion-sumarizada' && <div id="zonar-conduccion-sumarizada" className="scroll-mt-24"><ZonarConduccionSumarizada /></div>}
           {reporteActivo === 'zonar-actividad' && <div id="zonar-actividad" className="scroll-mt-24">
           <FleetReports
             empresaId={empresa_activa_id}
@@ -585,6 +584,7 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
           {reporteActivo === 'zonar-velocidades' && <div id="zonar-velocidades" className="scroll-mt-24"><ZonarVelocidades empresaId={empresa_activa_id} /></div>}
           </div>}
           {proveedorReportes === 'otros' && <>
+          {reporteActivo === 'conduccion-sumarizada' && <div id="conduccion-sumarizada" className="scroll-mt-24"><ZonarConduccionSumarizada /></div>}
           {reporteActivo === 'balance-maquinaria' && <div id="balance-maquinaria" className="scroll-mt-24">
             <BalanceMaquinaria empresaId={empresa_activa_id} />
           </div>}

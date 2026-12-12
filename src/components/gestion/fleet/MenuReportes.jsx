@@ -15,7 +15,6 @@ export const GRUPOS = [
   ] },
   { nombre: 'Zonar', opciones: [
     ['zonar-kilometros', 'Kilómetros diarios por unidad · Zonar'],
-    ['zonar-conduccion-sumarizada', 'Reporte de Conducción Sumarizado'],
     ['zonar-actividad', 'Reporte de actividad'],
     ['zonar-eventos', 'Eventos resumidos (Stop / Idle / Drive)'],
     ['zonar-comparacion', 'Auditoría de cálculo GPS vs Zonar'],
@@ -25,6 +24,7 @@ export const GRUPOS = [
     ['zonar-velocidades', 'Velocidades · Zonar'],
   ] },
   { nombre: 'Otros', opciones: [
+    ['conduccion-sumarizada', 'Reporte de Conducción Sumarizado'],
     ['balance-maquinaria', 'Balance de maquinaria · 24 h'],
     ['partes-maquinaria', 'Partes de campo · horas aprobadas'],
     ['reportes-vigia', 'Vigía de flota'],
