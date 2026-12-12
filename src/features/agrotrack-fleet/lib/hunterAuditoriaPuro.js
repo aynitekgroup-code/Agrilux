@@ -1,5 +1,5 @@
 /**
- * src/lib/hunterAuditoriaPuro.js
+ * src/features/agrotrack-fleet/lib/hunterAuditoriaPuro.js
  * Lógica pura de la auditoría «oficial Hunter vs cálculo GPS».
  *
  * La RPC `agrotrack_hunter_auditoria_flota` entrega los segundos oficiales y

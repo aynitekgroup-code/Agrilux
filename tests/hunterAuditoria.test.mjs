@@ -5,7 +5,7 @@ import {
   compararFilaAuditoriaHunter,
   estadoVisibleAuditoria,
   lecturaAuditoriaHunter,
-} from '../src/lib/hunterAuditoriaPuro.js';
+} from '../src/features/agrotrack-fleet/lib/hunterAuditoriaPuro.js';
 
 const filaBase = {
   equipo_id: '4764418258',

@@ -7,7 +7,7 @@
  * únicamente cuando la persona pulsa «Calcular reporte».
  */
 import { supabase } from './supabase';
-import { compararFilaAuditoriaHunter } from './hunterAuditoriaPuro.js';
+import { compararFilaAuditoriaHunter } from '../features/agrotrack-fleet/lib/hunterAuditoriaPuro.js';
 
 /** Tope por llamada (ms): un día con ~10.000 puntos debe responder antes. */
 const TIMEOUT_RPC_MS = 20000;

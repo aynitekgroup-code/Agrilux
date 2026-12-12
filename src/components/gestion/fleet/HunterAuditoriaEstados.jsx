@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 import { calcularAuditoriaHunter } from '../../../lib/hunterAuditoria';
-import { CAMPOS_AUDITORIA, estadoVisibleAuditoria, lecturaAuditoriaHunter } from '../../../lib/hunterAuditoriaPuro';
+import { CAMPOS_AUDITORIA, estadoVisibleAuditoria, lecturaAuditoriaHunter } from '../../../features/agrotrack-fleet/lib/hunterAuditoriaPuro';
 import { formatearHMS } from '../../../lib/agrotrackEventosResumidos';
 import { hoyLima } from './reportesComunes';
 
