@@ -24,6 +24,7 @@ export const GRUPOS = [
     ['zonar-velocidades', 'Velocidades · Zonar'],
   ] },
   { nombre: 'Otros', opciones: [
+    ['conduccion-sumarizada', 'Reporte de Conducción Sumarizado'],
     ['balance-maquinaria', 'Balance de maquinaria · 24 h'],
     ['partes-maquinaria', 'Partes de campo · horas aprobadas'],
     ['reportes-vigia', 'Vigía de flota'],
