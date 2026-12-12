@@ -628,16 +628,15 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
               <option value="diaria">Tabla diaria de geocercas</option>{proveedorGeocercas === 'hunter' ? <option value="detalle">Detalle por unidad</option> : null}<option value="eventos">Entradas y salidas</option><option value="lotes">Tiempo en cada lote</option><option value="visitas">Visitas por geocerca</option><option value="catalogo">Catálogo de geocercas y rutas</option>
             </select>
           </label>
-          {proveedorGeocercas === 'hunter' && !hunterGeocercasSolicitado && <div className="rounded-xl border bg-white p-4"><p className="mb-3 text-sm text-slate-600">La consulta a Hunter se ejecuta únicamente al solicitarla.</p><button type="button" onClick={() => setHunterGeocercasSolicitado(true)} className="rounded-lg bg-forest px-3 py-2 text-sm font-semibold text-white">Calcular reporte</button></div>}
+          {proveedorGeocercas === 'hunter' && vistaGeocercas !== 'diaria' && !hunterGeocercasSolicitado && <div className="rounded-xl border bg-white p-4"><p className="mb-3 text-sm text-slate-600">La consulta a Hunter se ejecuta únicamente al solicitarla.</p><button type="button" onClick={() => setHunterGeocercasSolicitado(true)} className="rounded-lg bg-forest px-3 py-2 text-sm font-semibold text-white">Calcular reporte</button></div>}
           {/* 14/11/2026: todas las unidades juntas + tabla dinámica de las 6:30. */}
-          {vistaGeocercas === 'diaria' && (proveedorGeocercas === 'zonar' || hunterGeocercasSolicitado) && <ErrorBoundary mensaje="No se pudo dibujar la tabla diaria de geocercas.">
+          {vistaGeocercas === 'diaria' && <ErrorBoundary mensaje="No se pudo dibujar la tabla diaria de geocercas.">
             <FleetTablaDiariaGeocercas
               key={proveedorGeocercas}
               empresaId={empresa_activa_id}
               periodo={proveedorGeocercas === 'zonar' && conDatosReales ? panel.periodo : null}
               fuente={proveedorGeocercas === 'hunter' ? 'hunter' : fuentePosiciones === 'real' ? 'real' : 'demo'}
               vehicles={proveedorGeocercas === 'hunter' ? [] : vehiclesFuente}
-              solicitado={proveedorGeocercas === 'hunter' && hunterGeocercasSolicitado}
             />
           </ErrorBoundary>}
           {proveedorGeocercas === 'hunter' && vistaGeocercas === 'detalle' && hunterGeocercasSolicitado && <ErrorBoundary mensaje="No se pudo mostrar el detalle Hunter."><HunterDetalle empresaId={empresa_activa_id} /></ErrorBoundary>}
