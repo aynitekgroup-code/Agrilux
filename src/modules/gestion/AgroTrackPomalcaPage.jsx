@@ -28,6 +28,7 @@ import ZonarComparacionEstados from '../../components/gestion/fleet/ZonarCompara
 import PartesMaquinaria from '../../components/gestion/fleet/PartesMaquinaria';
 import FleetKilometrosDiarios from '../../components/gestion/fleet/FleetKilometrosDiarios';
 import MenuReportes, { GRUPOS } from '../../components/gestion/fleet/MenuReportes';
+import ZonarConduccionSumarizada from '../../components/gestion/fleet/ZonarConduccionSumarizada';
 import HunterEstadoVivo from '../../components/gestion/fleet/HunterEstadoVivo';
 import HunterSinReportar from '../../components/gestion/fleet/HunterSinReportar';
 import FleetEventsSummary from '../../components/gestion/fleet/FleetEventsSummary';
@@ -541,6 +542,7 @@ export default function AgroTrackPomalcaPage({ initialSection = 'mapas' }) {
           </div>}
           {proveedorReportes === 'zonar' && <div id="reportes-zonar" className="scroll-mt-4 space-y-4">
           {reporteActivo === 'zonar-kilometros' && <div id="zonar-kilometros" className="scroll-mt-24"><FleetKilometrosDiarios empresaId={empresa_activa_id} vehicles={vehiclesFuente} /></div>}
+          {reporteActivo === 'zonar-conduccion-sumarizada' && <div id="zonar-conduccion-sumarizada" className="scroll-mt-24"><ZonarConduccionSumarizada /></div>}
           {reporteActivo === 'zonar-actividad' && <div id="zonar-actividad" className="scroll-mt-24">
           <FleetReports
             empresaId={empresa_activa_id}

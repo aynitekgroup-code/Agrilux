@@ -15,6 +15,7 @@ export const GRUPOS = [
   ] },
   { nombre: 'Zonar', opciones: [
     ['zonar-kilometros', 'Kilómetros diarios por unidad · Zonar'],
+    ['zonar-conduccion-sumarizada', 'Reporte de Conducción Sumarizado'],
     ['zonar-actividad', 'Reporte de actividad'],
     ['zonar-eventos', 'Eventos resumidos (Stop / Idle / Drive)'],
     ['zonar-comparacion', 'Auditoría de cálculo GPS vs Zonar'],
