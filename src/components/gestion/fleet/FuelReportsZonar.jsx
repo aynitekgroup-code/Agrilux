@@ -733,7 +733,7 @@ function ReporteEficiencia({ vehiculos }) {
 /* Sección                                                            */
 /* ------------------------------------------------------------------ */
 
-export default function FuelReportsZonar({ vehicles = [], periodo = null }) {
+export default function FuelReportsZonar({ vehicles = [], periodo = null, vista = 'disponibilidad' }) {
   // Sin periodo real cargado se usa hoy para que los selectores de fecha
   // arranquen listos y el usuario pueda pedir el reporte de una vez.
   const periodoEfectivo = useMemo(
@@ -747,18 +747,18 @@ export default function FuelReportsZonar({ vehicles = [], periodo = null }) {
         <div className="flex flex-wrap items-center gap-2">
           <CintaDemo />
           <p className="text-[11px] text-amber-900 leading-snug">
-            Estos cinco reportes replican el formato de Zonar (Reports → Sensors Reports) y solo se calculan
-            cuando se piden. Las cifras son de demostración: todavía no hay una fuente real de nivel de tanque
-            conectada en Supabase, así que no deben presentarse como lecturas reales.
+            Este reporte replica el formato de Zonar (Reports → Sensors Reports) y solo se calcula cuando se
+            pide. Las cifras son de demostración: todavía no hay una fuente real de nivel de tanque conectada
+            en Supabase, así que no deben presentarse como lecturas reales.
           </p>
         </div>
       </div>
 
-      <ReporteDisponibilidad vehiculos={vehicles} periodo={periodoEfectivo} />
-      <ReporteHistorial vehiculos={vehicles} periodo={periodoEfectivo} />
-      <ReporteCambios vehiculos={vehicles} periodo={periodoEfectivo} />
-      <ReporteEconomia vehiculos={vehicles} periodo={periodoEfectivo} />
-      <ReporteEficiencia vehiculos={vehicles} />
+      {vista === 'disponibilidad' ? <ReporteDisponibilidad vehiculos={vehicles} periodo={periodoEfectivo} /> : null}
+      {vista === 'historial' ? <ReporteHistorial vehiculos={vehicles} periodo={periodoEfectivo} /> : null}
+      {vista === 'cambios' ? <ReporteCambios vehiculos={vehicles} periodo={periodoEfectivo} /> : null}
+      {vista === 'economia' ? <ReporteEconomia vehiculos={vehicles} periodo={periodoEfectivo} /> : null}
+      {vista === 'eficiencia' ? <ReporteEficiencia vehiculos={vehicles} /> : null}
     </div>
   );
 }
