@@ -14,8 +14,9 @@ import { filtrarUnidadesHunter } from './hunterFiltroUnidades';
  * No hay cálculo previo en base: cada consulta tarda unos segundos, así que el
  * llamador debe mostrar el progreso (hechas / total).
  *
- * Se exige una unidad concreta antes de consultar; el grupo, si se indica,
- * restringe adicionalmente esa selección. Nunca se consulta todo el padrón.
+ * `filtro` acota el padrón antes de consultar: con `filtro.unidad` solo se
+ * consulta esa unidad y con `filtro.grupo` solo las unidades de ese grupo o
+ * área. Sin filtro se consulta el padrón completo.
  */
 
 function diasDe(desdeDia, hastaDia) {
@@ -29,7 +30,6 @@ function diasDe(desdeDia, hastaDia) {
 
 export async function leerVisitasHunterDia(empresaId, { desdeDia, hastaDia, filtro = null, onProgreso = () => {}, cancelado = () => false } = {}) {
   if (!empresaId || !desdeDia || !hastaDia) return { visitas: [], tabla: [], errores: [] };
-  if (!String(filtro?.unidad || '').trim()) throw new Error('Selecciona una unidad Hunter antes de calcular el reporte.');
   const [{ data: unidades, error: errUnidades }, geocercas, { data: areas }, { data: gruposEquipo }] = await Promise.all([
     supabase.from('agrotrack_hunter_estado_vivo').select('equipo_id,unidad').eq('empresa_id', empresaId).order('unidad').limit(1000),
     listarGeocercas(empresaId),
@@ -45,7 +45,6 @@ export async function leerVisitasHunterDia(empresaId, { desdeDia, hastaDia, filt
   (gruposEquipo || []).forEach((g) => { if (!grupoPorEquipo.has(g.equipo_id)) grupoPorEquipo.set(g.equipo_id, g.grupo); });
   // Acotar el padrón: solo se consulta lo que el reporte va a mostrar.
   const candidatas = filtrarUnidadesHunter(unidades, { areaPorEquipo, grupoPorEquipo }, filtro);
-  if (candidatas.length > 1) throw new Error('La unidad seleccionada no identifica un único equipo Hunter.');
   if (!candidatas.length) return { visitas: [], tabla: [], errores: [], filtradas: true };
   const tareas = [];
   for (const dia of diasDe(desdeDia, hastaDia)) {

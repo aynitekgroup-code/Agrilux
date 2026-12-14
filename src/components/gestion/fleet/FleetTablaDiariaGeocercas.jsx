@@ -16,10 +16,8 @@ import { leerBalanceMaquinaria } from '../../../lib/balanceMaquinaria';
 /**
  * TABLA DIARIA DE GEOCERCAS · TODAS LAS UNIDADES (14/11/2026)
  *
- * "Los reportes de geocercas todavía no pueden dar el reporte de todas las
- *  unidades juntas; es importante para el reporte diario" + la tabla
- * dinámica que se presenta todos los días a las 6:30 a. m. (dónde estuvieron
- * las unidades el día anterior).
+ * Tabla dinámica que se presenta todos los días a las 6:30 a. m. (dónde
+ * estuvieron las unidades el día anterior), con filtros de grupo y unidad.
  *
  * Lee las visitas GUARDADAS por día (scripts/agrotrack-visitas-diarias.sql):
  * no recalcula todo en vivo (eso superaba los 8 s de Supabase y las 1000
@@ -100,8 +98,8 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
   const [hasta, setHasta] = useState('');
   const [geocerca, setGeocerca] = useState('');
   const [grupo, setGrupo] = useState('');
-  // Unidad concreta (placa en Zonar, equipo en Hunter): con filtro activo
-  // Hunter solo consulta esa unidad en lugar de todo el padrón.
+  // Unidad concreta (placa en Zonar, equipo en Hunter). En Hunter, dejarlo
+  // vacío consulta el padrón completo o las unidades del grupo elegido.
   const [unidad, setUnidad] = useState('');
   // Columnas de la tabla dinámica: por división (lo que reporta Zonar) o por
   // geocerca de campo (más detalle). Nunca las dos juntas: una división
@@ -134,7 +132,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
 
   const desdeConsulta = consulta?.desde || '';
   const hastaConsulta = consulta?.hasta || '';
-  // Filtros con los que se lanzó la consulta: Hunter los aplica ANTES de
+  // Filtros con los que se lanzó la consulta: Hunter los aplica antes de
   // consultar; si el usuario los cambia después hay que volver a calcular.
   const grupoConsulta = consulta?.grupo || '';
   const unidadConsulta = consulta?.unidad || '';
@@ -191,7 +189,6 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
   // Única puerta de entrada: nada se consulta sin esta llamada explícita.
   const solicitar = () => {
     if (!rangoVivoValido || !rangoVivoCompleto) return;
-    if (fuente === 'hunter' && !unidad) return;
     if (estado === 'calculando' || estado === 'cargando') return;
     setConsulta({ desde, hasta, grupo, unidad });
     setIntento((n) => n + 1);
@@ -206,8 +203,8 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
     setProgreso(null);
     try {
       if (fuente === 'hunter') {
-        // Hunter no tiene cálculo previo en base: se consulta por equipo y día,
-        // pero SOLO para las unidades que el filtro del reporte va a mostrar.
+        // Hunter no tiene cálculo previo en base: se consulta por equipo y día
+        // solo para las unidades que el filtro del reporte va a mostrar.
         setEstado('cargando');
         const { visitas: vs, tabla: tb, errores, filtradas } = await leerVisitasHunterDia(empresaId, {
           desdeDia, hastaDia, cancelado,
@@ -298,8 +295,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
   );
 
   // Unidades ofrecidas en el filtro: el padrón del proveedor (Hunter: equipo;
-  // Zonar: placa) más las que aparezcan en los resultados. Con una elegida,
-  // Hunter solo consulta esa unidad en lugar de todo el padrón.
+  // Zonar: placa) más las que aparezcan en los resultados.
   const unidadesDisponibles = useMemo(() => {
     const mapa = new Map();
     const agregar = (valor, etiqueta) => {
@@ -420,7 +416,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
             <Table2 size={17} />
           </div>
           <div className="min-w-0">
-            <h2 className="text-base font-bold text-slate-900">Tabla diaria de geocercas · {fuente === 'hunter' ? 'por unidad' : 'todas las unidades'} {fuente === 'hunter' ? <span className="ml-1 rounded-full bg-emerald-50 px-2 py-0.5 align-middle text-[10px] font-bold text-emerald-800">HUNTER 360</span> : null}</h2>
+            <h2 className="text-base font-bold text-slate-900">Tabla diaria de geocercas · todas las unidades {fuente === 'hunter' ? <span className="ml-1 rounded-full bg-emerald-50 px-2 py-0.5 align-middle text-[10px] font-bold text-emerald-800">HUNTER 360</span> : null}</h2>
             <p className="text-xs text-slate-500">
               Dónde estuvo cada unidad y cuántas horas (apagado, ralentí, viajando o sin reporte). Columnas por división, como Zonar, o por geocerca de campo. Es la tabla dinámica de las 6:30 a. m., lista para Excel.
             </p>
@@ -429,7 +425,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
             <button
               type="button"
               onClick={solicitar}
-              disabled={ocupado || !rangoVivoValido || !rangoVivoCompleto || (fuente === 'hunter' && !unidad)}
+              disabled={ocupado || !rangoVivoValido || !rangoVivoCompleto}
               className="inline-flex items-center gap-1.5 rounded-lg bg-forest px-2.5 py-1.5 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-40 transition-colors"
             >
               <Calculator size={13} /> {consulta ? 'Recalcular' : 'Calcular reporte'}
@@ -492,7 +488,7 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
             <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">Unidad</span>
             <select value={unidad} onChange={(e) => setUnidad(e.target.value)}
               className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 bg-white max-w-[220px]">
-              <option value="">{fuente === 'hunter' ? 'Selecciona una unidad' : 'Todas las unidades'}</option>
+              <option value="">Todas las unidades</option>
               {unidadesDisponibles.map((u) => <option key={u.valor} value={u.valor}>{u.etiqueta}</option>)}
             </select>
           </label>
@@ -518,16 +514,14 @@ export default function FleetTablaDiariaGeocercas({ empresaId, periodo = null, f
         ) : null}
         {fuente === 'hunter' && rangoVivoValido && !rangoVivoCompleto ? <p role="alert" className="text-xs text-amber-800">Hunter aún solo admite días completos en esta tabla: elige 00:00 a 23:59. No se mostrarán cifras del día completo como si correspondieran a un horario parcial.</p> : null}
         {consulta && (desde !== consulta.desde || hasta !== consulta.hasta) ? <p role="status" className="text-xs text-amber-800">El rango cambió; pulsa «Calcular reporte» para solicitarlo. Los resultados visibles corresponden al rango anterior.</p> : null}
-        {fuente === 'hunter' && consulta && (grupo !== grupoConsulta || unidad !== unidadConsulta) ? <p role="status" className="text-xs text-amber-800">El filtro cambió; pulsa «Calcular reporte» para consultarlo a Hunter con {unidad ? `la unidad ${unidadesDisponibles.find((u) => u.valor === unidad)?.etiqueta || unidad}` : 'ese grupo'}. Lo visible ahora se calculó con el filtro anterior.</p> : null}
+        {fuente === 'hunter' && consulta && (grupo !== grupoConsulta || unidad !== unidadConsulta) ? <p role="status" className="text-xs text-amber-800">El filtro cambió; pulsa «Calcular reporte» para consultarlo a Hunter con {unidad ? `la unidad ${unidadesDisponibles.find((u) => u.valor === unidad)?.etiqueta || unidad}` : grupo ? `las unidades de ${grupo}` : 'todas las unidades'}. Lo visible ahora se calculó con el filtro anterior.</p> : null}
       </div>
 
-      {!consulta && fuente === 'hunter' && !unidad ? (
-        <p role="status" className="p-8 text-center text-sm text-slate-500">Selecciona una unidad y el rango; luego pulsa «Calcular reporte». No se consultan todas las unidades.</p>
-      ) : !consulta ? (
+      {!consulta ? (
         <AvisoCalcularReporte
           onCalcular={solicitar}
           mensaje={fuente === 'hunter'
-            ? 'Se consultará únicamente la unidad elegida, una vez por cada día del rango. Nada se calcula hasta que pulses «Calcular reporte».'
+            ? `Se consultará ${unidad ? `la unidad elegida (${unidadesDisponibles.find((u) => u.valor === unidad)?.etiqueta || unidad})` : grupo ? `las unidades de ${grupo}` : 'todas las unidades'} una vez por cada día del rango. Las consultas masivas pueden tardar varios minutos. Nada se calcula hasta que pulses «Calcular reporte».`
             : 'Este reporte se calcula solo cuando lo solicitas. Pulsa «Calcular reporte» para leer las visitas guardadas del rango elegido.'}
         />
       ) : null}

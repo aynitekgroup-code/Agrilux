@@ -30,6 +30,12 @@ function contiene(punto, geometria) {
   if (geometria?.type === 'MultiPolygon') return geometria.coordinates.some((poligono) => dentroPoligono(punto.longitud, punto.latitud, poligono));
   return false;
 }
+
+// Geocercas que contienen la posición observada, incluidas superposiciones.
+export function geocercasPuntoHunter(punto, geocercas) {
+  if (!Number.isFinite(punto?.latitud) || !Number.isFinite(punto?.longitud)) return [];
+  return (geocercas || []).filter((g) => g?.geometria && contiene(punto, g.geometria)).map((g) => g.nombre).filter(Boolean);
+}
 function estado(punto) {
   if (punto.ignicion === false) return 'apagado';
   if (punto.ignicion !== true || punto.velocidad_kmh == null || !Number.isFinite(punto.velocidad_kmh) || punto.velocidad_kmh < 0) return null;

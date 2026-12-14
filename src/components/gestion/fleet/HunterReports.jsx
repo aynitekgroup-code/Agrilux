@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { prepararRecorrido } from '../../../../agentes/hunter/parse-core.mjs';
-import { generarReportesCsv } from '../../../../agentes/hunter/reportes.mjs';
+import { generarDetalleGeocercasCsv, generarReportesCsv } from '../../../../agentes/hunter/reportes.mjs';
 import { listarGeocercas } from '../../../lib/agrotrackGeocercas';
-import { estimarHunterPorGeocerca } from '../../../lib/hunterGeocercasEstimadas';
+import { estimarHunterPorGeocerca, geocercasPuntoHunter } from '../../../lib/hunterGeocercasEstimadas';
 import { formatearDuracion } from '../../../lib/duracionReporte';
 import { supabase } from '../../../lib/supabase';
 
@@ -21,6 +21,7 @@ export function HunterDetalle({ empresaId, equipoInicial = '', diaInicial = '' }
   const [estimacion, setEstimacion] = useState(null);
   const [errorGeocerca, setErrorGeocerca] = useState('');
   const [calculando, setCalculando] = useState(false);
+  const [geocercasPuntos, setGeocercasPuntos] = useState(null);
   const [unidades, setUnidades] = useState([]);
   const [equipo, setEquipo] = useState(equipoInicial);
   const [dia, setDia] = useState(() => diaInicial || new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
@@ -38,15 +39,17 @@ export function HunterDetalle({ empresaId, equipoInicial = '', diaInicial = '' }
       if (e) { setErrorUnidades('No se pudo cargar la lista de equipos Hunter.'); return; }
       const areaPorEquipo = new Map((areas.data || []).map((a) => [a.equipo_id, a.area]));
       setUnidades((data || []).map((u) => ({ ...u, area: areaPorEquipo.get(u.equipo_id) })));
-      setEquipo((actual) => actual || (data || [])[0]?.equipo_id || '');
     })();
     return () => { activo = false; };
   }, [empresaId]);
 
   useEffect(() => {
-    if (!empresaId || !equipo || !dia) return undefined;
+    if (!empresaId || !equipo || !dia) {
+      setResultado(null); setEstimacion(null); setGeocercasPuntos(null); setCargando(false);
+      return undefined;
+    }
     let activo = true;
-    setResultado(null); setEstimacion(null); setError(''); setErrorGeocerca(''); setCargando(true);
+    setResultado(null); setEstimacion(null); setGeocercasPuntos(null); setError(''); setErrorGeocerca(''); setCargando(true);
     (async () => {
       try {
         const { data, error: e } = await supabase.functions.invoke('hunter-recorrido', { body: { equipo, dia } });
@@ -57,7 +60,10 @@ export function HunterDetalle({ empresaId, equipoInicial = '', diaInicial = '' }
           const geocercas = await listarGeocercas(empresaId);
           const validas = geocercas.filter((g) => ['Polygon', 'MultiPolygon'].includes(g.geometria?.type) && Array.isArray(g.geometria?.coordinates));
           if (!validas.length) throw new Error('No hay geocercas activas con geometría disponible.');
-          if (activo) setEstimacion(estimarHunterPorGeocerca(procesado.puntos.filter((p) => Date.parse(p.fecha) <= Date.now()), validas));
+          if (activo) {
+            setGeocercasPuntos(validas);
+            setEstimacion(estimarHunterPorGeocerca(procesado.puntos.filter((p) => Date.parse(p.fecha) <= Date.now()), validas));
+          }
         } catch (e) { if (activo) setErrorGeocerca(e.message || 'No se pudo calcular la estimación por geocerca.'); }
       } catch (e) { if (activo) setError(e.message || 'No se pudo cargar Hunter.'); }
       finally { if (activo) setCargando(false); }
@@ -72,17 +78,28 @@ export function HunterDetalle({ empresaId, equipoInicial = '', diaInicial = '' }
       const geocercas = await listarGeocercas(empresaId);
       const validas = geocercas.filter((g) => ['Polygon', 'MultiPolygon'].includes(g.geometria?.type) && Array.isArray(g.geometria?.coordinates));
       if (!validas.length) throw new Error('No hay geocercas activas con geometría disponible.');
+      setGeocercasPuntos(validas);
       setEstimacion(estimarHunterPorGeocerca(resultado.puntos.filter((p) => Date.parse(p.fecha) <= Date.now()), validas));
     } catch (e) { setErrorGeocerca(e.message || 'No se pudo calcular la estimación.'); }
     finally { setCalculando(false); }
   }
 
   function descargar(nombre) {
-    const contenido = generarReportesCsv(resultado)[nombre];
+    const contenido = nombre === 'hunter-detalle-geocercas.csv'
+      ? generarDetalleGeocercasCsv(puntosDetalle)
+      : generarReportesCsv(resultado)[nombre];
     const url = URL.createObjectURL(new Blob([contenido], { type: 'text/csv;charset=utf-8' }));
     const enlace = document.createElement('a'); enlace.href = url; enlace.download = nombre; enlace.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+
+  const unidadActual = unidades.find((u) => String(u.equipo_id) === String(equipo));
+  const puntosDetalle = (resultado?.puntos || []).map((p) => ({
+    ...p,
+    unidad: unidadActual?.unidad || p.unidad || '—',
+    area: unidadActual?.area || '—',
+    geocerca: geocercasPuntos ? (geocercasPuntoHunter(p, geocercasPuntos).join(' / ') || 'Fuera de geocercas disponibles') : 'No disponible',
+  }));
 
   return <section className="rounded-xl border border-emerald-200 bg-white p-4 space-y-4">
     <div><h2 className="text-lg font-semibold">Horas diarias por geocerca · Hunter 360</h2>
@@ -115,8 +132,25 @@ export function HunterDetalle({ empresaId, equipoInicial = '', diaInicial = '' }
       <div className="flex flex-wrap gap-2">{[['hunter-resumen.csv', 'Resumen'], ['hunter-puntos.csv', 'Puntos'], ['hunter-viajes-paradas.csv', 'Viajes y paradas']].map(([archivo, titulo]) => <button type="button" key={archivo} onClick={() => descargar(archivo)} className="rounded border px-3 py-1 text-sm">Descargar {titulo} CSV</button>)}</div>
       <h3 className="font-semibold">Viajes y paradas de Hunter</h3>
       {!resultado.viajes_disponibles ? <p>La captura no contiene el detalle de viajes y paradas.</p> : resultado.viajes.length === 0 ? <p>No hay viajes ni paradas en la captura.</p> : <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr><th>Tipo</th><th>Inicio</th><th>Fin</th><th>Duración</th><th>Distancia</th></tr></thead><tbody>{resultado.viajes.map((v, i) => <tr key={i}><td>{v.tipo}</td><td>{valor(v.inicio)}</td><td>{valor(v.fin)}</td><td>{valor(v.duracion)}</td><td>{valor(v.distancia)}</td></tr>)}</tbody></table></div>}
-      <h3 className="font-semibold">Puntos GPS</h3>
-      {!resultado.puntos.length ? <p>No hay puntos GPS válidos en la captura.</p> : <><div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr><th>Fecha y hora Perú</th><th>Unidad</th><th>Velocidad km/h</th><th>Ignición</th><th>Evento</th></tr></thead><tbody>{resultado.puntos.slice(pagina * 50, (pagina + 1) * 50).map((p) => <tr key={p.punto_id}><td>{p.fecha}</td><td>{p.unidad}</td><td>{p.velocidad_kmh}</td><td>{p.ignicion == null ? 'Desconocida' : p.ignicion ? 'Encendida' : 'Apagada'}</td><td>{p.evento || '—'}</td></tr>)}</tbody></table></div><div className="flex gap-3 text-sm"><button type="button" disabled={!pagina} onClick={() => setPagina(pagina - 1)}>Anterior</button><span>Página {pagina + 1} de {Math.ceil(resultado.puntos.length / 50)}</span><button type="button" disabled={(pagina + 1) * 50 >= resultado.puntos.length} onClick={() => setPagina(pagina + 1)}>Siguiente</button></div></>}
+      <h3 className="font-semibold">Reporte diario detallado · coordenadas y geocercas</h3>
+      <p className="text-xs text-slate-600">La geocerca se determina a partir de cada coordenada y el catálogo disponible de Agrilux; no acredita el recorrido entre puntos ni garantiza que Hunter haya enviado todos los registros.</p>
+      {!resultado.puntos.length ? <p>No hay puntos GPS válidos en la captura.</p> : <>
+        <button type="button" onClick={() => descargar('hunter-detalle-geocercas.csv')} className="rounded border px-3 py-1 text-sm">Descargar detalle CSV para Excel</button>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead><tr>{['Fecha Perú', 'Hora Perú', 'Unidad', 'Latitud', 'Longitud', 'Geocerca', 'Dirección', 'Velocidad km/h', 'Ignición', 'Evento'].map((t) => <th key={t} className="p-2">{t}</th>)}</tr></thead>
+            <tbody>{puntosDetalle.slice(pagina * 50, (pagina + 1) * 50).map((p) => {
+              const [fecha, horaConZona] = String(p.fecha || '').split('T');
+              const hora = horaConZona?.replace(/[+-]\d{2}:\d{2}$/, '');
+              return <tr key={p.punto_id} className="border-t">{[
+                fecha, hora, p.unidad, p.latitud, p.longitud, p.geocerca, p.direccion, p.velocidad_kmh,
+                p.ignicion == null ? '—' : p.ignicion ? 'Encendida' : 'Apagada', p.evento,
+              ].map((v, i) => <td key={i} className="p-2">{v ?? '—'}</td>)}</tr>;
+            })}</tbody>
+          </table>
+        </div>
+        <div className="flex gap-3 text-sm"><button type="button" disabled={!pagina} onClick={() => setPagina(pagina - 1)}>Anterior</button><span>Página {pagina + 1} de {Math.ceil(resultado.puntos.length / 50)}</span><button type="button" disabled={(pagina + 1) * 50 >= resultado.puntos.length} onClick={() => setPagina(pagina + 1)}>Siguiente</button></div>
+      </>}
     </>}
   </section>;
 }
