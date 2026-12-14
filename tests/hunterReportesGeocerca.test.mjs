@@ -6,7 +6,7 @@ import {
   fusionarEventosGeocerca,
   pivotarLotesDesdeVisitas,
   mapearVisitasAPermanencias,
-} from '../src/lib/agrotrackReportesGeocercaHunterPuro.js';
+} from '../src/features/agrotrack-geofences/lib/agrotrackReportesGeocercaHunterPuro.js';
 
 test('diasLimaDelRango devuelve los días de Perú, sin duplicar bordes', () => {
   assert.deepEqual(

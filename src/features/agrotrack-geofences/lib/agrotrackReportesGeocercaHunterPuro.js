@@ -1,5 +1,5 @@
 /**
- * src/lib/agrotrackReportesGeocercaHunterPuro.js
+ * src/features/agrotrack-geofences/lib/agrotrackReportesGeocercaHunterPuro.js
  * Funciones PURAS de los reportes de geocercas Hunter: sin red, sin Supabase.
  * Las usa `agrotrackReportesGeocercaHunter.js` (que sí consulta la base) y se
  * prueban en `tests/hunterReportesGeocerca.test.mjs`.
@@ -11,7 +11,7 @@
  *   * km, puntos y velocidad máxima no se inventan: quedan en null;
  *   * el tiempo sin ignición se informa como «sin reporte», nunca como apagado.
  */
-import { partesLima, codigoArea } from './agrotrackVisitasDia.js';
+import { partesLima, codigoArea } from '../../../lib/agrotrackVisitasDia.js';
 
 export const LIMITE_LOTES_HUNTER = 200;
 

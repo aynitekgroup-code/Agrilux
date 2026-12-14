@@ -34,7 +34,7 @@ import {
   fusionarEventosGeocerca,
   pivotarLotesDesdeVisitas,
   mapearVisitasAPermanencias,
-} from './agrotrackReportesGeocercaHunterPuro';
+} from '../features/agrotrack-geofences/lib/agrotrackReportesGeocercaHunterPuro';
 
 // Se reexportan para que las tarjetas y los tests tengan un único punto de
 // entrada, aunque la lógica pura viva en el módulo sin red.
