@@ -4,6 +4,14 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { transformSync } from 'esbuild';
 
+const SUPABASE_ALIAS = '@supabase/supabase-js';
+const SUPABASE_ESPERADO = 'npm:@supabase/supabase-js@2';
+const importMapDeno = JSON.parse(readFileSync(new URL('../supabase/functions/deno.json', import.meta.url), 'utf8'));
+const supabaseMapeado = importMapDeno.imports?.[SUPABASE_ALIAS];
+if (supabaseMapeado !== SUPABASE_ESPERADO) {
+  throw new Error(`Import map de Deno inesperado: ${SUPABASE_ALIAS} -> ${supabaseMapeado}`);
+}
+
 // Ejecuta los handlers reales con red/DB simuladas. Ninguna credencial ni
 // llamada a Zonar/Supabase: se verifica la reutilización del isolate.
 function cargarHandler(nombre) {
@@ -21,7 +29,7 @@ function cargarHandler(nombre) {
   class Reloj extends Date { static now() { return ahora; } }
   vm.runInNewContext(codigo, {
     require: (id) => {
-      if (id.startsWith('npm:')) return { createClient: () => cliente };
+      if (id === SUPABASE_ALIAS || id === supabaseMapeado) return { createClient: () => cliente };
       if (id.endsWith('zonar.js')) return {
         loginZonar: async () => ({ token: 'prueba' }), crudoUnidades: async () => [],
         listarUnidades: async () => [], historialUnidad: async () => [],
