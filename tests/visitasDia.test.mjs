@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  filtrarVisitasPorRango,
-  METRICAS, armarMatriz, clasificadorVisitas, segmentosPaso,
-} from '../src/lib/agrotrackVisitasDia.js';
+import { filtrarVisitasPorRango } from '../src/features/agrotrack-geofences/lib/visitasRango.js';
+import { METRICAS, armarMatriz } from '../src/features/agrotrack-geofences/lib/matrizGeocercas.js';
+import { clasificadorVisitas, segmentosPaso } from '../src/lib/agrotrackVisitasDia.js';
 import { partesLima, duracionTexto, horasDecimal } from '../src/shared/lib/tiempoLima.js';
 import { codigoArea } from '../src/entities/vehiculo/lib/codigoArea.js';
 

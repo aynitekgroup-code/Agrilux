@@ -23,9 +23,9 @@ import {
 } from '../../../lib/agrotrackReportesGeocerca';
 import {
   asegurarVisitasCalculadas,
-  filtrarVisitasPorRango,
   leerVisitasDia,
 } from '../../../lib/agrotrackVisitasDia';
+import { filtrarVisitasPorRango } from '../../../features/agrotrack-geofences/lib/visitasRango.js';
 import { codigoArea } from '../../../entities/vehiculo/lib/codigoArea';
 import { partesLima } from '../../../shared/lib/tiempoLima';
 import {

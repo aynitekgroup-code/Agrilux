@@ -6,8 +6,9 @@ import { ultimoDiaLima } from '../../../lib/agrotrackFlota';
 import { cargarGruposUnidades } from '../../../lib/agrotrackGrupos';
 import {
   asegurarVisitasCalculadas, pendientesVisitasDia, leerVisitasDia, leerTablaGeocercasDia,
-  leerDivisionesGeocercas, armarMatriz, METRICAS,
+  leerDivisionesGeocercas,
 } from '../../../lib/agrotrackVisitasDia';
+import { METRICAS, armarMatriz } from '../../../features/agrotrack-geofences/lib/matrizGeocercas.js';
 import { codigoArea } from '../../../entities/vehiculo/lib/codigoArea';
 import { partesLima, duracionTexto, horasDecimal } from '../../../shared/lib/tiempoLima';
 import { hoyLima, rangoRapido, useLimiteFilas, BotonVerMas, AvisoCalcularReporte } from './reportesComunes';
