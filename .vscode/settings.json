@@ -1,5 +1,7 @@
 {
     "java.configuration.updateBuildConfiguration": "interactive",
+    "deno.enable": true,
+    "deno.config": "./supabase/functions/deno.json",
     "deno.enablePaths": [
         "./supabase/functions"
     ]

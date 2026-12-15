@@ -19,13 +19,51 @@
 // Credenciales: secrets del proyecto (ZONAR_USER, ZONAR_PASSWORD, ZONAR_APPID,
 // EMPRESA_ID, AGRI_EMAIL, AGRI_PASSWORD). SUPABASE_URL /
 // SUPABASE_SERVICE_ROLE_KEY los inyecta Supabase.
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "@supabase/supabase-js";
 // @ts-ignore — módulos JS del agente (JS puro: fetch/Date, portables a Deno)
 import { loginZonar, crudoUnidades, listarUnidades, historialUnidad, hoyPeru, restarDias } from "../../../agentes/zonar/src/zonar.js";
-// @ts-ignore
+// @ts-ignore: Estos módulos JavaScript compartidos no tienen declaraciones TypeScript.
 import { filasDesdeLocalizador } from "../../../agentes/zonar/lib/localizador.js";
-// @ts-ignore
+// @ts-ignore: Estos módulos JavaScript compartidos no tienen declaraciones TypeScript.
 import { armarFilaZonar } from "../../../agentes/zonar/lib/parse.js";
+
+type FilaPosicion = Record<string, unknown>;
+type Database = {
+  public: {
+    Tables: {
+      agrotrack_posiciones: {
+        Row: FilaPosicion;
+        Insert: FilaPosicion;
+        Update: FilaPosicion;
+        Relationships: [];
+      };
+    };
+    Views: Record<string, never>;
+    Functions: {
+      agrotrack_registrar_latido: {
+        Args: {
+          p_empresa_id: string;
+          p_modo: string;
+          p_ok: boolean;
+          p_unidades: number | null;
+          p_nuevas: number | null;
+          p_mensaje: string | null;
+        };
+        Returns: undefined;
+      };
+      agrotrack_visitas_dia_pendientes: {
+        Args: { p_empresa_id: string; p_desde_dia: string; p_hasta_dia: string };
+        Returns: { dia: string; placa: string }[];
+      };
+      agrotrack_calcular_visitas_dia: {
+        Args: { p_empresa_id: string; p_dia: string; p_placa: string };
+        Returns: undefined;
+      };
+    };
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
+  };
+};
 
 const EMPRESA_ID = Deno.env.get("EMPRESA_ID") ?? "";
 const FECHA_MODO = "auto";
@@ -33,12 +71,12 @@ const DELAY_MS = 200; // cortesía con Zonar entre unidades
 const LIMITE_MS = 135_000; // presupuesto total (el plan gratuito corta a 150 s)
 const HIST_MIN_MS = 35_000; // deja al menos esto para subir + latido
 
-const admin = createClient(
+const admin = createClient<Database>(
   Deno.env.get("SUPABASE_URL")!,
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   { auth: { persistSession: false, autoRefreshToken: false } },
 );
-type Cliente = ReturnType<typeof createClient>;
+type Cliente = ReturnType<typeof createClient<Database>>;
 
 /**
  * Sesión como el usuario de Agrilux: el latido (agrotrack_registrar_latido)
@@ -54,7 +92,7 @@ async function clienteUsuario() {
   if (error || !data?.session) {
     throw new Error(`Agrilux: ${error?.message ?? "sin sesión de usuario"}`);
   }
-  return createClient(
+  return createClient<Database>(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_ANON_KEY")!,
     { global: { headers: { Authorization: `Bearer ${data.session.access_token}` } }, auth: { persistSession: false, autoRefreshToken: false } },
@@ -179,7 +217,8 @@ Deno.serve(async (req) => {
       marcas = await crudoUnidades(z, otra.token);
     }
     unidadesLeidas = marcas.length;
-    const { filas } = filasDesdeLocalizador(marcas, EMPRESA_ID, null, { fechaModo: FECHA_MODO });
+    const resultadoLocalizador = filasDesdeLocalizador(marcas, EMPRESA_ID, null, { fechaModo: FECHA_MODO });
+    const filas = resultadoLocalizador.filas.map((fila: object) => Object.fromEntries(Object.entries(fila)));
     if (filas.length) nuevas += await subirPosiciones(filas, sb);
     console.log(`Locator: ${marcas.length} unidades · ${filas.length} posiciones · ${nuevas} nuevas.`);
 
@@ -202,8 +241,10 @@ Deno.serve(async (req) => {
       try {
         const hist = await historialUnidad(z, sesion.token, { unitId: u.unitId, desde: diaHistorial, hasta: diaHistorial });
         for (const m of hist) {
-          const { row } = armarFilaZonar(m, EMPRESA_ID, null, { fechaModo: FECHA_MODO });
-          if (row) filasHist.push(row);
+          const resultado = armarFilaZonar(m, EMPRESA_ID, null, { fechaModo: FECHA_MODO });
+          if ("row" in resultado && resultado.row) {
+            filasHist.push(Object.fromEntries(Object.entries(resultado.row)));
+          }
         }
         unidadesHist += 1;
       } catch (e) {
