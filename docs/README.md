@@ -347,4 +347,4 @@ agrilux/
 
 ## Licencia
 
-Proyecto privado — Aynitek Group
+Proyecto privado — Lumajira Group
