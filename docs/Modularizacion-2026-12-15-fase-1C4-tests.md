@@ -1,15 +1,16 @@
-# Modularización de Agrilux: fase 1C.4 — tests de caracterización (2026-12-15)
+# Modularización de Agrilux: fases 1C.4 y 1C.5 — caracterización y helpers de tiempo (2026-12-15)
 
-Documento de seguimiento de la fase 1C.4 de la modularización progresiva.
+Documento de seguimiento de las fases 1C.4 y 1C.5 de la modularización progresiva.
 
-Estado de referencia: rama `pruebas-local-lindher`, commit `b130009` (`doc modularizacion`).
-Rama adelantada 2 commits respecto a `origin/pruebas-local-lindher`.
+Estado de referencia de la implementación: rama `pruebas-local-lindher`, commit `db2dc6f` (`refactor(shared): extraer helpers de tiempo (fase 1C.5)`).
 
 ---
 
 ## 1. Objetivo y propósito
 
-La fase 1C.4 consiste en añadir **tests de caracterización** a `src/lib/agrotrackVisitasDia.js`, el módulo auditado en las fases 1C.1 y 1C.3 que combina tres responsabilidades (helpers de tiempo, parser de etiqueta de unidad, lógica pura de visitas y acceso a datos) y no tenía cobertura para varios de sus símbolos públicos.
+La fase 1C.4 añade **tests de caracterización** a `src/lib/agrotrackVisitasDia.js`, el módulo auditado en las fases 1C.1 y 1C.3 que combina tres responsabilidades (helpers de tiempo, parser de etiqueta de unidad, lógica pura de visitas y acceso a datos) y no tenía cobertura para varios de sus símbolos públicos.
+
+La fase 1C.5 extrae los tres helpers temporales independientes a `src/shared/lib/tiempoLima.js`, sin cambiar sus contratos ni el comportamiento del módulo de visitas.
 
 Se identificaron como sin cobertura:
 
@@ -17,11 +18,12 @@ Se identificaron como sin cobertura:
 - `METRICAS`
 - Casos de borde de `partesLima`, `duracionTexto`, `horasDecimal`, `codigoArea`, `clasificadorVisitas` y `segmentosPaso`
 
-Reglas respetadas en esta fase:
+Reglas respetadas en ambas fases:
 
-- **Solo se tocaron archivos de pruebas**: `tests/visitasDia.test.mjs` y `tests/observacionesFlota.test.mjs`.
-- **Sin modificar producción**, dependencias, configuración, Supabase, SQL, migraciones ni componentes.
-- Sin commit ni push durante la fase; se requiere autorización expresa para publicar.
+- **1C.4:** solo se tocaron `tests/visitasDia.test.mjs` y `tests/observacionesFlota.test.mjs`; no se modificó producción.
+- **1C.5:** solo se tocaron los seis archivos autorizados para extraer los helpers y actualizar sus consumidores.
+- Sin dependencias, configuración, Supabase, SQL, migraciones ni componentes fuera del alcance autorizado.
+- No se modificaron `FleetMap.jsx`, `codigoArea`, `partesPeru` ni `textoDuracion`.
 
 ---
 
@@ -68,20 +70,52 @@ Producción: **0 archivos modificados**.
 
 ---
 
-## 3. Validaciones
+## 3. Fase 1C.5: extracción de helpers de tiempo
 
-| Comando | Resultado |
-|---------|-----------|
-| `npm test` | **407 / 407** aprobados, 0 fallidos |
-| `npm run build` | correcto (vite v6.4.5, 2611 módulos, build en ~13 s) |
-| `git diff --check` | sin advertencias de whitespace |
-| Archivos distintos | solo `tests/visitasDia.test.mjs` y `tests/observacionesFlota.test.mjs` |
+### 3.1 Implementación
 
-El total de pruebas subió de 406 a 407 (+1 neto tras añadir 16 tests nuevos y ajustar el esperado de M12b/M21b sin eliminar ninguno previo).
+El commit `db2dc6f` crea `src/shared/lib/tiempoLima.js` con exportaciones nombradas de `partesLima`, `duracionTexto` y `horasDecimal`. Los tres cuerpos se copiaron literalmente desde `src/lib/agrotrackVisitasDia.js`; el nuevo módulo no importa dependencias.
+
+`agrotrackVisitasDia.js` elimina las tres implementaciones y conserva solo el import de `partesLima` para `recortarVisitasConSql`. Se actualizaron los imports en estos consumidores:
+
+| Archivo | Cambio |
+|---|---|
+| `src/features/agrotrack-geofences/lib/agrotrackReportesGeocercaHunterPuro.js` | `partesLima` desde `shared`; `codigoArea` permanece en `agrotrackVisitasDia.js`. |
+| `src/components/gestion/fleet/FleetTablaDiariaGeocercas.jsx` | Los tres helpers desde `shared`; las funciones restantes permanecen en `agrotrackVisitasDia.js`. |
+| `src/components/gestion/fleet/FleetGeofenceReports.jsx` | `partesLima` desde `shared`. |
+| `tests/visitasDia.test.mjs` | Los tres helpers desde `shared`, sin cambiar aserciones. |
+
+No quedaron exportaciones duplicadas ni consumidores que importen esos tres helpers desde `agrotrackVisitasDia.js`. El módulo compartido no importa otros módulos, por lo que no introduce ciclos.
+
+### 3.2 Equivalencia mecánica
+
+La comparación se hizo contra las implementaciones de `b90e01c`, obtenidas con Git sin modificar el repositorio:
+
+| Función | Hash SHA-256 del cuerpo extraído |
+|---|---|
+| `partesLima` | `679582a91da3` |
+| `duracionTexto` | `dc6897d64925` |
+| `horasDecimal` | `cf39d8333808` |
+
+Los cuerpos coinciden byte a byte. Además, 22 casos representativos coincidieron exactamente con la implementación anterior bajo `TZ=UTC` y `TZ=Asia/Tokyo`: ISO con zona, offset y sin zona, cambio de día/año, fecha inválida, `null`, `Date`, valores nulos, negativos, decimales, más de 24 horas y texto inválido.
 
 ---
 
-## 4. Detalle de M12b y M21b
+## 4. Validaciones
+
+| Comando | Resultado |
+|---------|-----------|
+| 1C.4 — `npm test` | **407 / 407** aprobados, 0 fallidos |
+| 1C.4 — `npm run build` | correcto (vite v6.4.5, 2611 módulos, build en ~13 s) |
+| 1C.5 — `npm test` | **407 / 407** aprobados, 0 fallidos |
+| 1C.5 — `npm run build` | correcto (vite v6.4.5, 2612 módulos, build en 11,57 s) |
+| `git diff --check` | sin advertencias de whitespace en ambas fases |
+
+La línea base quedó en 407 pruebas. La extracción de 1C.5 conservó el total y el chunk `AgroTrackPomalcaPage` reportó 912,89 KB; no se atribuyen cambios de rendimiento o tamaño a la extracción sin una medición específica.
+
+---
+
+## 5. Detalle de M12b y M21b
 
 **M12b** (`filtrarVisitasPorRango incluye bordes y visitas abiertas...`):
 
@@ -99,15 +133,14 @@ El total de pruebas subió de 406 a 407 (+1 neto tras añadir 16 tests nuevos y 
 
 ---
 
-## 5. Lo que sigue (fases 1C.5 en adelante)
+## 6. Lo que sigue (fases 1C.6 en adelante)
 
 Según el plan de `docs/Modularizacion-2026-12-14-fases-1A-a-1C3.md`:
 
 | Fase | Objetivo | Depende de |
 |------|----------|------------|
-| 1C.5 | Mover `partesLima`, `duracionTexto`, `horasDecimal` a `src/shared/lib/` | 1C.4 |
 | 1C.6 | Mover `codigoArea` a su destino (`entities/vehiculo/lib/` o `agrotrack-fleet/lib/`) | 1C.5 (opcional) |
-| 1C.7a | Mover lógica pura sin el mapa (`METRICAS`, `armarMatriz`, `filtrarVisitasPorRango`, `recortarVisitasConSql`, `PAGINA`) | 1C.4 |
+| 1C.7a | Mover lógica pura sin el mapa (`METRICAS`, `armarMatriz`, `filtrarVisitasPorRango`, `recortarVisitasConSql`, `PAGINA`) | 1C.5 |
 | 1C.7b | Mover lógica pura del mapa (`clasificadorVisitas`, `segmentosPaso`) | 1C.7a y permiso para tocar `FleetMap.jsx` |
 | 1C.8 | Acceso a datos (los 6 accesos + internos) | 1C.7a/b |
 
@@ -115,7 +148,7 @@ Cada fase requiere autorización expresa y termina con `npm test`, `npm run buil
 
 ---
 
-## 6. Pendientes abiertos de esta fase
+## 7. Pendientes abiertos
 
-- Publicar el commit de esta fase en el remoto (`origin/pruebas-local-lindher`) cuando el equipo lo autorice.
-- Mantener actualizada la línea base de pruebas (ahora 407).
+- Comprobar en el navegador la tabla diaria y los reportes de geocercas tras el cambio de imports de 1C.5.
+- Publicar los commits de 1C.4 y 1C.5 en `origin/pruebas-local-lindher` cuando el equipo lo autorice.
