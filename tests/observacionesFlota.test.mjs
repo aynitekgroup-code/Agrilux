@@ -147,6 +147,44 @@ test('corte horario bloquea respuestas potencialmente truncadas por PostgREST', 
   await assert.rejects(recortarVisitasConSql([visita], visita.entrada, visita.salida, async () => Array(1000).fill(visita)), /1000/);
 });
 
+test('recortarVisitasConSql rechaza rangos inválidos antes de consultar', async () => {
+  let llamadas = 0;
+  await assert.rejects(
+    recortarVisitasConSql([visita], visita.salida, visita.entrada, async () => { llamadas += 1; return []; }),
+    /inicio y fin válidos, en ese orden/,
+  );
+  assert.equal(llamadas, 0);
+});
+
+test('recortarVisitasConSql rechaza un rango de duración cero antes de consultar', async () => {
+  let llamadas = 0;
+  await assert.rejects(
+    recortarVisitasConSql([visita], '2026-11-22T10:00:00-05:00', '2026-11-22T10:00:00-05:00', async () => { llamadas += 1; return []; }),
+    /inicio y fin válidos, en ese orden/,
+  );
+  assert.equal(llamadas, 0);
+});
+
+test('recortarVisitasConSql agrupa geocercas de la misma placa y conserva sus metadatos', async () => {
+  const loteA = { ...visita, geocerca: 'Lote A', unidad: 'A/MAQUINA A' };
+  const loteB = { ...visita, geocerca: 'Lote B', unidad: 'A/MAQUINA B' };
+  let llamadas = 0;
+  const filas = await recortarVisitasConSql([loteA, loteB], '2026-11-22T10:00:00-05:00', '2026-11-22T11:00:00-05:00', async (tarea) => {
+    llamadas += 1;
+    assert.equal(tarea.placa, 'A');
+    assert.equal(tarea.metadatos.size, 2);
+    return [
+      { geocerca: 'Lote B', entrada: '2026-11-22T15:10:00.000Z', salida: tarea.hasta },
+      { geocerca: 'Lote A', entrada: '2026-11-22T15:05:00.000Z', salida: tarea.hasta },
+    ];
+  });
+  assert.equal(llamadas, 1);
+  assert.deepEqual(filas.map((f) => [f.geocerca, f.unidad, f.continua_dia_anterior]), [
+    ['Lote A', 'A/MAQUINA A', false],
+    ['Lote B', 'A/MAQUINA B', false],
+  ]);
+});
+
 test('páginas históricas conservan el último instante y no duplican los cortes', () => {
   // Cargar el planificador real sin inicializar el cliente Supabase de Vite.
   const fuente = readFileSync(new URL('../src/lib/agrotrackMapaHistorico.js', import.meta.url), 'utf8');

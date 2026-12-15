@@ -1,11 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { partesLima, duracionTexto, horasDecimal, codigoArea, armarMatriz, clasificadorVisitas, segmentosPaso } from '../src/lib/agrotrackVisitasDia.js';
+import {
+  partesLima, duracionTexto, horasDecimal, codigoArea, filtrarVisitasPorRango,
+  METRICAS, armarMatriz, clasificadorVisitas, segmentosPaso,
+} from '../src/lib/agrotrackVisitasDia.js';
 
 test('partesLima convierte a hora de Perú', () => {
   assert.deepEqual(partesLima('2026-11-11T04:57:19Z'), { fecha: '2026-11-10', hora: '23:57:19' });
   assert.deepEqual(partesLima('2026-11-11T00:09:31-05:00'), { fecha: '2026-11-11', hora: '00:09:31' });
   assert.deepEqual(partesLima(null), { fecha: '', hora: '' });
+});
+
+test('partesLima conserva el cambio de año y rechaza texto inválido', () => {
+  assert.deepEqual(partesLima('2026-01-01T04:59:59Z'), { fecha: '2025-12-31', hora: '23:59:59' });
+  assert.deepEqual(partesLima('fecha inválida'), { fecha: '', hora: '' });
 });
 
 test('duración con el formato de Zonar', () => {
@@ -14,9 +22,58 @@ test('duración con el formato de Zonar', () => {
   assert.equal(horasDecimal(4663), 1.3);
 });
 
+test('duracionTexto redondea, limita negativos y conserva su salida inválida actual', () => {
+  assert.equal(duracionTexto(null), '');
+  assert.equal(duracionTexto(''), '');
+  assert.equal(duracionTexto(-1.5), '00h:00m:00s');
+  assert.equal(duracionTexto(0.5), '00h:00m:01s');
+  // Comportamiento actual: una entrada no numérica no se convierte en vacío.
+  assert.equal(duracionTexto('inválido'), 'NaNh:NaNm:NaNs');
+});
+
+test('horasDecimal convierte ceros y cadenas numéricas, sin normalizar texto inválido', () => {
+  assert.equal(horasDecimal(null), 0);
+  assert.equal(horasDecimal('3599.9'), 1);
+  assert.equal(horasDecimal(4800), 1.33);
+  assert.ok(Number.isNaN(horasDecimal('inválido')));
+});
+
 test('código de área desde la unidad de Zonar', () => {
   assert.equal(codigoArea('T8F-909/APLI.DRON', 'T8F-909'), 'APLI.DRON');
   assert.equal(codigoArea('BVO-945', 'BVO-945'), '');
+});
+
+test('codigoArea conserva texto distinto a la placa y toma todo después de la primera barra', () => {
+  assert.equal(codigoArea(' BVO-945 ', 'OTRA'), 'BVO-945');
+  assert.equal(codigoArea(' A / B / C ', 'A'), 'B / C');
+  assert.equal(codigoArea(null, 'A'), '');
+});
+
+test('filtrarVisitasPorRango incluye bordes y visitas abiertas, y excluye entradas inválidas', () => {
+  const filas = [
+    { id: 'termina-en-inicio', entrada: '2026-01-01T08:00:00Z', salida: '2026-01-01T09:00:00Z' },
+    { id: 'empieza-en-fin', entrada: '2026-01-01T10:00:00Z', salida: '2026-01-01T11:00:00Z' },
+    { id: 'abierta', entrada: '2026-01-01T08:00:00Z', salida: null },
+    { id: 'abierta-dentro', entrada: '2026-01-01T09:30:00Z', salida: null },
+    { id: 'abierta-despues', entrada: '2026-01-01T10:00:01Z', salida: null },
+    { id: 'invalida', entrada: 'fecha inválida', salida: null },
+    { id: 'fuera', entrada: '2026-01-01T07:00:00Z', salida: '2026-01-01T08:59:59Z' },
+  ];
+  assert.deepEqual(
+    filtrarVisitasPorRango(filas, '2026-01-01T09:00:00Z', '2026-01-01T10:00:00Z').map((f) => f.id),
+    ['termina-en-inicio', 'empieza-en-fin', 'abierta', 'abierta-dentro'],
+  );
+  assert.deepEqual(filtrarVisitasPorRango(filas, 'fecha inválida', '2026-01-01T10:00:00Z'), filas);
+});
+
+test('METRICAS mantiene las cinco opciones y etiquetas visibles actuales', () => {
+  assert.deepEqual(METRICAS, [
+    { id: 'duracion_segundos', label: 'Total en geocerca' },
+    { id: 'apagado_segundos', label: 'Apagado' },
+    { id: 'ralenti_segundos', label: 'Ralentí' },
+    { id: 'viaje_segundos', label: 'Viajando' },
+    { id: 'sin_reporte_segundos', label: 'Sin reporte' },
+  ]);
 });
 
 test('matriz placa x geocerca con totales', () => {
@@ -84,6 +141,56 @@ test('por geocerca de campo no agrupa divisiones (compatibilidad)', () => {
   assert.equal(m.totales['Division Pom1'], undefined);
 });
 
+test('armarMatriz conserva columnas vacías y convierte métricas ausentes en cero', () => {
+  const vacia = armarMatriz(null);
+  assert.deepEqual(vacia, { geocercas: [], filas: [], totales: {}, totalGeneral: 0 });
+
+  const m = armarMatriz([{ placa: 'A', geocerca: '', duracion_segundos: 30 }], {
+    A: { unidad: 'CASE 3', area: 'Campo', grupo: 'Cosecha' },
+  }, 'metrica_inexistente');
+  assert.deepEqual(m.geocercas, ['']);
+  assert.deepEqual(m.filas[0], {
+    placa: 'A', unidad: 'CASE 3', area: 'Campo', grupo: 'Cosecha', valores: { '': 0 }, total: 0,
+  });
+  assert.deepEqual(m.totales, { '': 0 });
+});
+
+test('armarMatriz ordena por grupo o área y luego por placa', () => {
+  const m = armarMatriz([
+    { placa: 'B-2', geocerca: 'G', duracion_segundos: 1 },
+    { placa: 'A-2', geocerca: 'G', duracion_segundos: 1 },
+    { placa: 'C-1', geocerca: 'G', duracion_segundos: 1 },
+    { placa: 'A-1', geocerca: 'G', duracion_segundos: 1 },
+  ], {
+    'B-2': { grupo: 'Beta' },
+    'A-2': { area: 'Alfa' },
+    'C-1': { grupo: 'Alfa' },
+    'A-1': {},
+  });
+  assert.deepEqual(m.filas.map((f) => [f.placa, f.grupo, f.area]), [
+    ['A-2', '', 'Alfa'],
+    ['C-1', 'Alfa', ''],
+    ['B-2', 'Beta', ''],
+    ['A-1', '', ''],
+  ]);
+});
+
+test('armarMatriz prioriza grupo sobre área al ordenar placas', () => {
+  const m = armarMatriz([
+    { placa: 'GRUPO-ZETA', geocerca: 'G1', duracion_segundos: 1 },
+    { placa: 'GRUPO-ZETA', geocerca: 'G2', duracion_segundos: 1 },
+    { placa: 'GRUPO-BETA', geocerca: 'G1', duracion_segundos: 1 },
+  ], {
+    // La misma placa conserva una fila y su grupo prevalece sobre su área.
+    'GRUPO-ZETA': { grupo: 'Zeta', area: 'Alfa' },
+    'GRUPO-BETA': { grupo: 'Beta', area: 'Omega' },
+  });
+  assert.deepEqual(m.filas.map((f) => [f.placa, f.grupo, f.area]), [
+    ['GRUPO-BETA', 'Beta', 'Omega'],
+    ['GRUPO-ZETA', 'Zeta', 'Alfa'],
+  ]);
+});
+
 test('clasificador: la posición cae en la visita de su placa y hora', () => {
   const clase = clasificadorVisitas([
     { placa: 'A', entrada: '2026-11-12T14:00:00Z', salida: '2026-11-12T14:10:00Z', de_paso: true },
@@ -96,6 +203,16 @@ test('clasificador: la posición cae en la visita de su placa y hora', () => {
   assert.equal(clase('B', '2026-11-12T14:00:00Z'), 'paso', 'visita abierta: entrada = salida');
   assert.equal(clase('C', '2026-11-12T14:05:00Z'), null, 'placa sin visitas');
   assert.equal(clase('A', null), null, 'fecha inexistente: no inventa clase');
+});
+
+test('clasificadorVisitas normaliza placa, incluye extremos y exige de_paso booleano', () => {
+  const clase = clasificadorVisitas([
+    { placa: ' A ', entrada: '2026-01-01T00:00:00Z', salida: 'fecha inválida', de_paso: 'sí' },
+    { placa: 'B', entrada: '2026-01-01T01:00:00Z', salida: '2026-01-01T02:00:00Z', de_paso: true },
+  ]);
+  assert.equal(clase('A', '2026-01-01T00:00:00Z'), 'trabajo');
+  assert.equal(clase('A', '2026-01-01T00:00:01Z'), null);
+  assert.equal(clase('B', '2026-01-01T02:00:00Z'), 'paso');
 });
 
 test('segmentosPaso: agrupa por clase y corta en huecos largos', () => {
@@ -119,4 +236,16 @@ test('segmentosPaso: agrupa por clase y corta en huecos largos', () => {
   assert.deepEqual(seg.map((s) => s.clase), ['paso', 'trabajo']);
   assert.equal(seg[0].puntos.length, 2);
   assert.deepEqual(seg[0].puntos[0], [-6.8, -79.6]);
+});
+
+test('segmentosPaso no corta en el límite exacto y separa placas aunque mantengan la clase', () => {
+  const seg = segmentosPaso([
+    { placa: 'A', fecha: '2026-01-01T00:00:00Z', latitud: '1', longitud: '2' },
+    { placa: 'A', fecha: '2026-01-01T00:10:00Z', latitud: '3', longitud: '4' },
+    { placa: 'B', fecha: '2026-01-01T00:11:00Z', latitud: '5', longitud: '6' },
+  ], () => 'paso');
+  assert.deepEqual(seg, [
+    { placa: 'A', clase: 'paso', puntos: [[1, 2], [3, 4]] },
+    { placa: 'B', clase: 'paso', puntos: [[5, 6]] },
+  ]);
 });
