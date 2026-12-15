@@ -1,5 +1,5 @@
 /**
- * src/lib/agrotrackDivisiones.js
+ * src/entities/geocerca/lib/agrotrackDivisiones.js
  * Utilidades puras para el reporte de geocercas por división.
  *
  * Regla única (también aplicada en Supabase por

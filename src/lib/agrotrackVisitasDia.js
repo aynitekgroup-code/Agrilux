@@ -15,7 +15,7 @@
  */
 
 import { llamarRpcReporte } from './rpcReportes.js';
-import { normalizarDivision } from './agrotrackDivisiones.js';
+import { normalizarDivision } from '../entities/geocerca/lib/agrotrackDivisiones.js';
 import { partesLima } from '../shared/lib/tiempoLima.js';
 
 const PAGINA = 1000;

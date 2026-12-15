@@ -6,7 +6,7 @@ import * as XLSX from 'xlsx';
 import { etiquetaPeriodoReporte, formatearFechaHora, formatearFechaLarga, clasificarEstado } from './agrotrackFlota';
 import { calcularEventosResumidos, coberturaEventosOficiales, totalesEventosResumidos, formatearHMS } from './agrotrackEventosResumidos';
 import { STATUS_META } from '../components/gestion/fleet/fleetTokens';
-import { normalizarDivision } from './agrotrackDivisiones';
+import { normalizarDivision } from '../entities/geocerca/lib/agrotrackDivisiones';
 import { codigoArea } from '../entities/vehiculo/lib/codigoArea';
 
 export function exportarParcelasExcel(parcelas, registros) {

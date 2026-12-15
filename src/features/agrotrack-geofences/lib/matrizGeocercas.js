@@ -1,4 +1,4 @@
-import { normalizarDivision } from '../../../lib/agrotrackDivisiones.js';
+import { normalizarDivision } from '../../../entities/geocerca/lib/agrotrackDivisiones.js';
 
 export const METRICAS = [
   { id: 'duracion_segundos', label: 'Total en geocerca' },

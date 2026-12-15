@@ -43,7 +43,7 @@ import {
 } from '../../../lib/agrotrackFlota';
 import { useRango, ControlesRango, CuerpoEstado, numero, useLimiteFilas, BotonVerMas, useFiltroUnidadGrupo, ControlesFiltroUnidadGrupo, filtrarFilasPorPlaca, AvisoUnidadesSinTelemetria, useSolicitudReporte, BotonCalcular, AvisoCalcularReporte } from './reportesComunes';
 import { normalizarPlaca } from '../../../lib/agrotrackGrupos';
-import { agruparPorDivision, aplanarGrupos, nombreDivision, normalizarDivision, DIVISIONES_RESALTADAS } from '../../../lib/agrotrackDivisiones';
+import { agruparPorDivision, aplanarGrupos, nombreDivision, normalizarDivision, DIVISIONES_RESALTADAS } from '../../../entities/geocerca/lib/agrotrackDivisiones';
 import {
   crearSeleccion,
   todosMarcados,

@@ -15,7 +15,7 @@
 import * as XLSX from 'xlsx';
 import { formatearFechaLarga } from './agrotrackFlota';
 import { codigoArea } from '../entities/vehiculo/lib/codigoArea';
-import { normalizarDivision } from './agrotrackDivisiones';
+import { normalizarDivision } from '../entities/geocerca/lib/agrotrackDivisiones';
 import { ETIQUETAS_ESTADO_GEO } from './estadoGeocerca';
 
 /** Geocerca asignada de la unidad: la actual (RPC, PostGIS) o la última

@@ -5,7 +5,7 @@ import {
   aplanarGrupos,
   normalizarDivision,
   nombreDivision,
-} from '../src/lib/agrotrackDivisiones.js';
+} from '../src/entities/geocerca/lib/agrotrackDivisiones.js';
 
 const filas = [
   { lote: 'Lote I', division: 'Pomalca 1', visitas: 2, permanencia_segundos: 100 },
