@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  partesLima, duracionTexto, horasDecimal, codigoArea, filtrarVisitasPorRango,
+  codigoArea, filtrarVisitasPorRango,
   METRICAS, armarMatriz, clasificadorVisitas, segmentosPaso,
 } from '../src/lib/agrotrackVisitasDia.js';
+import { partesLima, duracionTexto, horasDecimal } from '../src/shared/lib/tiempoLima.js';
 
 test('partesLima convierte a hora de Perú', () => {
   assert.deepEqual(partesLima('2026-11-11T04:57:19Z'), { fecha: '2026-11-10', hora: '23:57:19' });

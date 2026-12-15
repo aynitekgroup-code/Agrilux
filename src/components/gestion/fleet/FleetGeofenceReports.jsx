@@ -25,9 +25,9 @@ import {
   asegurarVisitasCalculadas,
   filtrarVisitasPorRango,
   leerVisitasDia,
-  partesLima,
   codigoArea,
 } from '../../../lib/agrotrackVisitasDia';
+import { partesLima } from '../../../shared/lib/tiempoLima';
 import {
   obtenerEventosGeocercaHunter,
   obtenerLotesFlotaHunter,
