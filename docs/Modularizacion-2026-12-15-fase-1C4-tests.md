@@ -1,9 +1,8 @@
-# Modularización de Agrilux: fases 1C.4 y 1C.5 — caracterización y helpers de tiempo (2026-12-15)
+# Modularización de Agrilux: fases 1C.4 a 1C.7a.1 — caracterización y extracción de lógica pura (2026-12-15)
 
-Documento de seguimiento de las fases 1C.4 y 1C.5 de la modularización progresiva.
+Documento de seguimiento de las fases 1C.4 a 1C.7a.1 de la modularización progresiva.
 
-Estado de referencia de la implementación: rama `pruebas-local-lindher`, commit `4e0277f` (`fix(envivo): resolve Deno diagnostics`).
-Cambios pendientes de commit: fases 1C.6 y corrección de tests Envivo.
+Estado funcional de referencia: rama `pruebas-local-lindher`, commit `2ee389b` (`refactor(geocerca): mover agrotrackDivisiones a entities (fase 1C.7a.1)`).
 
 ---
 
@@ -112,12 +111,16 @@ Los cuerpos coinciden byte a byte. Además, 22 casos representativos coincidiero
 | 1C.5 — `npm run build` | correcto (vite v6.4.5, 2612 módulos, build en 11,57 s) |
 | 1C.6 — `npm test` | **407 / 407** aprobados, 0 fallidos |
 | 1C.6 — `npm run build` | correcto (vite v6.4.5, 2613 módulos, build en 11,46 s) |
-| `npm test` (suite completa) | **407 / 407** aprobados, 0 fallidos |
+| 1C.7a — `npm test` | **407 / 407** aprobados, 0 fallidos |
+| 1C.7a — `npm run build` | correcto |
+| 1C.7a.1 — pruebas específicas | `divisiones` 3/3, `visitasDia` 20/20, `observacionesFlota` 20/20 y `hunterReportesGeocerca` 10/10 aprobados |
+| 1C.7a.1 — `npm test` | **407 / 407** aprobados, 0 fallidos |
+| 1C.7a.1 — `npm run build` | correcto; chunk `AgroTrackPomalcaPage` en 920,28 KB, sin variación atribuible a la migración |
 | `deno check supabase/functions/envivo/index.ts` | correcto |
 | `deno lint supabase/functions/envivo/index.ts` | correcto |
 | `git diff --check` | sin advertencias de whitespace en todas las fases |
 
-La línea base quedó en 407 pruebas. La extracción de 1C.5 y 1C.6 conservó el total y el chunk `AgroTrackPomalcaPage` reportó 920,28 KB tras 1C.6; no se atribuyen cambios de rendimiento o tamaño a las extracciones sin una medición específica.
+La línea base quedó en 407 pruebas. Las extracciones de 1C.5 a 1C.7a.1 conservaron el total y el chunk `AgroTrackPomalcaPage` reportó 920,28 KB tras 1C.7a.1; no se atribuyen cambios de rendimiento o tamaño a las extracciones sin una medición específica.
 
 ---
 
@@ -143,7 +146,7 @@ La línea base quedó en 407 pruebas. La extracción de 1C.5 y 1C.6 conservó el
 
 ### 6.1 Implementación
 
-El commit `db2dc6f` está commiteado. La fase 1C.6 extrae `codigoArea` de `src/lib/agrotrackVisitasDia.js` a `src/entities/vehiculo/lib/codigoArea.js` sin cambiar su comportamiento.
+El commit `a9a138a` está commiteado. La fase 1C.6 extrae `codigoArea` de `src/lib/agrotrackVisitasDia.js` a `src/entities/vehiculo/lib/codigoArea.js` sin cambiar su comportamiento.
 
 - El cuerpo se copió literalmente (comentario, firma, parámetros, lógica de retorno).
 - Se eliminó la definición del módulo original en `agrotrackVisitasDia.js` sin crear reexportación ni wrapper.
@@ -194,13 +197,56 @@ Modificado únicamente `tests/envivoPresupuesto.test.mjs`:
 
 ---
 
-## 8. Lo que sigue (fases 1C.7 en adelante)
+## 8. Fase 1C.7a: extracción de rango y matriz de geocercas
+
+El commit `9c14ac7` extrae lógica pura de `src/lib/agrotrackVisitasDia.js` hacia `src/features/agrotrack-geofences/lib/` sin alterar los contratos públicos:
+
+| Archivo | Cambio |
+|---|---|
+| `src/features/agrotrack-geofences/lib/visitasRango.js` | Nuevo módulo con `filtrarVisitasPorRango`. |
+| `src/features/agrotrack-geofences/lib/matrizGeocercas.js` | Nuevo módulo con `METRICAS` y `armarMatriz`. |
+| `src/lib/agrotrackVisitasDia.js` | Elimina las implementaciones extraídas y conserva las responsabilidades de consulta y recorte SQL. |
+| `src/components/gestion/fleet/FleetTablaDiariaGeocercas.jsx` | Importa la lógica de rango y matriz desde el feature. |
+| `src/components/gestion/fleet/FleetGeofenceReports.jsx` | Importa la matriz desde el feature. |
+| `tests/visitasDia.test.mjs` | Importa los símbolos extraídos desde sus nuevos módulos. |
+
+La extracción conservó los cuerpos funcionales y no introdujo dependencias entre features. El commit modificó seis archivos, con 94 inserciones y 94 eliminaciones.
+
+---
+
+## 9. Fase 1C.7a.1: `agrotrackDivisiones` en la entidad geocerca
+
+El commit `2ee389b` mueve `src/lib/agrotrackDivisiones.js` a `src/entities/geocerca/lib/agrotrackDivisiones.js` mediante un renombrado reconocido por Git. El único cambio dentro del módulo es el comentario de cabecera con su nueva ruta; se preservan los cinco exports:
+
+- `DIVISIONES_RESALTADAS`
+- `normalizarDivision`
+- `nombreDivision`
+- `agruparPorDivision`
+- `aplanarGrupos`
+
+Se actualizaron los seis consumidores autorizados:
+
+| Archivo | Nueva dependencia |
+|---|---|
+| `src/features/agrotrack-geofences/lib/matrizGeocercas.js` | `entities/geocerca/lib/agrotrackDivisiones.js` |
+| `src/components/gestion/fleet/FleetGeofenceReports.jsx` | `entities/geocerca/lib/agrotrackDivisiones` |
+| `src/lib/agrotrackVisitasDia.js` | `entities/geocerca/lib/agrotrackDivisiones.js` |
+| `src/lib/exportExcel.js` | `entities/geocerca/lib/agrotrackDivisiones` |
+| `src/lib/exportExcelReportes.js` | `entities/geocerca/lib/agrotrackDivisiones` |
+| `tests/divisiones.test.mjs` | `src/entities/geocerca/lib/agrotrackDivisiones.js` |
+
+La auditoría independiente confirmó la equivalencia funcional, la ausencia de referencias a la ruta antigua, la ausencia de ciclos y un `git diff --check` limpio. El commit contiene siete archivos: el renombrado y seis actualizaciones de imports.
+
+---
+
+## 10. Lo que sigue (fases 1C.7 en adelante)
 
 Según el plan de `docs/Modularizacion-2026-12-14-fases-1A-a-1C3.md`:
 
 | Fase | Objetivo | Depende de |
 |------|----------|------------|
-| 1C.7a | Mover lógica pura sin el mapa (`METRICAS`, `armarMatriz`, `filtrarVisitasPorRango`, `recortarVisitasConSql`, `PAGINA`) | 1C.6 |
+| 1C.7a | Extraer `METRICAS`, `armarMatriz` y `filtrarVisitasPorRango` | Completada en `9c14ac7` |
+| 1C.7a.1 | Mover `agrotrackDivisiones` a la entidad geocerca | Completada en `2ee389b` |
 | 1C.7b | Mover lógica pura del mapa (`clasificadorVisitas`, `segmentosPaso`) | 1C.7a y permiso para tocar `FleetMap.jsx` |
 | 1C.8 | Acceso a datos (los 6 accesos + internos) | 1C.7a/b |
 
@@ -208,7 +254,7 @@ Cada fase requiere autorización expresa y termina con `npm test`, `npm run buil
 
 ---
 
-## 9. Pendientes abiertos
+## 11. Pendientes abiertos
 
-- Comprobar en el navegador la tabla diaria y los reportes de geocercas tras el cambio de imports de 1C.5 y 1C.6.
-- Publicar los commits de 1C.4, 1C.5, 1C.6 y la corrección Envivo en `origin/pruebas-local-lindher` cuando el equipo lo autorice.
+- Comprobar en el navegador la tabla diaria y los reportes de geocercas tras los cambios de imports de 1C.5 a 1C.7a.1.
+- Publicar los commits de 1C.4 a 1C.7a.1 y la corrección Envivo en `origin/pruebas-local-lindher` cuando el equipo lo autorice.
