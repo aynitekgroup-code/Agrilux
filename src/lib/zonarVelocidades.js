@@ -14,7 +14,7 @@
 import { listarGeocercas } from './agrotrackGeocercas';
 import { cargarVehiculosMaestro } from './agrotrackVehiculos';
 import { supabase } from './supabase';
-import { codigoArea } from './agrotrackVisitasDia';
+import { codigoArea } from '../entities/vehiculo/lib/codigoArea';
 import { obtenerActividadFlota } from './agrotrackFlota';
 import { construirFilasZonar, diasDelRango, resolverAreaVelocidad, UMBRAL_VELOCIDAD_DEFECTO, LIMITE_DIAS_VELOCIDADES } from './zonarVelocidadesCore';
 

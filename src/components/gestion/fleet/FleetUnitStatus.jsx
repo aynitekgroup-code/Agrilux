@@ -3,7 +3,7 @@ import { Database, FileSpreadsheet, MapPinned, Gauge, RotateCw, Radio } from 'lu
 import { obtenerEstadoVivo, obtenerLatidos, suscribirEstadoVivo, describirLatido } from '../../../lib/agrotrackTiempoReal';
 import { obtenerEstadoUnidadesFlota, LIMITE_ESTADO_UNIDADES } from '../../../lib/agrotrackReportesGeocerca';
 import { formatearFechaHora, clasificarEstado } from '../../../lib/agrotrackFlota';
-import { codigoArea } from '../../../lib/agrotrackVisitasDia';
+import { codigoArea } from '../../../entities/vehiculo/lib/codigoArea';
 import { useRango, ControlesRango, CuerpoEstado, numero, useLimiteFilas, BotonVerMas, useFiltroUnidadGrupo, ControlesFiltroUnidadGrupo, filtrarFilasPorPlaca, RelojEnVivo } from './reportesComunes';
 import { normalizarPlaca } from '../../../lib/agrotrackGrupos';
 

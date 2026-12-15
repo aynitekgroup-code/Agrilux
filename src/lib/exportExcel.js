@@ -7,7 +7,7 @@ import { etiquetaPeriodoReporte, formatearFechaHora, formatearFechaLarga, clasif
 import { calcularEventosResumidos, coberturaEventosOficiales, totalesEventosResumidos, formatearHMS } from './agrotrackEventosResumidos';
 import { STATUS_META } from '../components/gestion/fleet/fleetTokens';
 import { normalizarDivision } from './agrotrackDivisiones';
-import { codigoArea } from './agrotrackVisitasDia';
+import { codigoArea } from '../entities/vehiculo/lib/codigoArea';
 
 export function exportarParcelasExcel(parcelas, registros) {
   const wb = XLSX.utils.book_new();

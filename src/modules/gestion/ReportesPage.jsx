@@ -10,7 +10,7 @@ import {
 import { armarContextoReporte } from '../../lib/reportesIa';
 import { llamarIaGestion } from '../../lib/agrotrackIa';
 import { obtenerEventosGeocerca, obtenerEstadoUnidadesFlota } from '../../lib/agrotrackReportesGeocerca';
-import { codigoArea } from '../../lib/agrotrackVisitasDia';
+import { codigoArea } from '../../entities/vehiculo/lib/codigoArea';
 import { geocercaDe } from '../../lib/zonarVelocidadesCore';
 import { enlaceUbicacion } from '../../lib/enlaceUbicacion';
 import { paradasObservadas } from '../../lib/paradasObservadas';

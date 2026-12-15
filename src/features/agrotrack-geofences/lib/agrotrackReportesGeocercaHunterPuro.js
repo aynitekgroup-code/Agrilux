@@ -11,7 +11,7 @@
  *   * km, puntos y velocidad máxima no se inventan: quedan en null;
  *   * el tiempo sin ignición se informa como «sin reporte», nunca como apagado.
  */
-import { codigoArea } from '../../../lib/agrotrackVisitasDia.js';
+import { codigoArea } from '../../../entities/vehiculo/lib/codigoArea.js';
 import { partesLima } from '../../../shared/lib/tiempoLima.js';
 
 export const LIMITE_LOTES_HUNTER = 200;

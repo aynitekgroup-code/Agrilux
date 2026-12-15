@@ -3,7 +3,7 @@ import { obtenerActividadFlota } from '../../../lib/agrotrackFlota';
 import { obtenerEstadoUnidadesFlota } from '../../../lib/agrotrackReportesGeocerca';
 import { diaMapaPeru } from '../../../lib/fechasMapa';
 import { clasificarKilometrosDia, matrizKilometros, sinRecorridoDia } from '../../../lib/matrizKilometros';
-import { codigoArea } from '../../../lib/agrotrackVisitasDia';
+import { codigoArea } from '../../../entities/vehiculo/lib/codigoArea';
 import { normalizarPlaca } from '../../../lib/agrotrackGrupos';
 import {
   ControlesFiltroUnidadGrupo,

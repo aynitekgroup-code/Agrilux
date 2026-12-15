@@ -14,7 +14,7 @@
  */
 import * as XLSX from 'xlsx';
 import { formatearFechaLarga } from './agrotrackFlota';
-import { codigoArea } from './agrotrackVisitasDia';
+import { codigoArea } from '../entities/vehiculo/lib/codigoArea';
 import { normalizarDivision } from './agrotrackDivisiones';
 import { ETIQUETAS_ESTADO_GEO } from './estadoGeocerca';
 

@@ -3,7 +3,7 @@ import { Layers, FileSpreadsheet, Search, ChevronDown, ChevronRight, Database } 
 import { obtenerEstadoVivo, obtenerLatidos, suscribirEstadoVivo, describirLatido } from '../../../lib/agrotrackTiempoReal';
 import { obtenerEstadoUnidadesFlota } from '../../../lib/agrotrackReportesGeocerca';
 import { formatearFechaHora } from '../../../lib/agrotrackFlota';
-import { codigoArea } from '../../../lib/agrotrackVisitasDia';
+import { codigoArea } from '../../../entities/vehiculo/lib/codigoArea';
 import {
   agruparPorGeocerca,
   totalesPorEstado,

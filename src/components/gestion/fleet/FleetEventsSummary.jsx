@@ -10,7 +10,7 @@ import {
 } from '../../../lib/agrotrackEventosResumidos';
 import { useRango, ControlesRango, CuerpoEstado, useLimiteFilas, BotonVerMas, BotonActualizarAhora, useFiltroUnidadGrupo, ControlesFiltroUnidadGrupo, filtrarFilasPorPlaca, RelojEnVivo, useSolicitudReporte, BotonCalcular, AvisoCalcularReporte } from './reportesComunes';
 import { completarUnidadesReporte } from '../../../lib/agrotrackReporteFilas.js';
-import { codigoArea } from '../../../lib/agrotrackVisitasDia';
+import { codigoArea } from '../../../entities/vehiculo/lib/codigoArea';
 import { leerEventosOficiales } from '../../../lib/zonarEventosOficiales';
 
 /**

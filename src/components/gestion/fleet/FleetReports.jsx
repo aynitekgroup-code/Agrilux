@@ -13,7 +13,7 @@ import {
 import { generarResumenFlota } from '../../../lib/agrotrackInsights';
 import { rangoRapido, useLimiteFilas, BotonVerMas, BotonActualizarAhora, useFiltroUnidadGrupo, ControlesFiltroUnidadGrupo, filtrarFilasPorPlaca, RelojEnVivo, useSolicitudReporte, BotonCalcular, AvisoCalcularReporte } from './reportesComunes';
 import { completarUnidadesReporte, recorridoEsCero } from '../../../lib/agrotrackReporteFilas.js';
-import { codigoArea } from '../../../lib/agrotrackVisitasDia';
+import { codigoArea } from '../../../entities/vehiculo/lib/codigoArea';
 
 /**
  * Reporte de actividad de flota (FASE 3).

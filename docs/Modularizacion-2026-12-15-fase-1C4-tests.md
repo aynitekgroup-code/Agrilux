@@ -2,7 +2,8 @@
 
 Documento de seguimiento de las fases 1C.4 y 1C.5 de la modularización progresiva.
 
-Estado de referencia de la implementación: rama `pruebas-local-lindher`, commit `db2dc6f` (`refactor(shared): extraer helpers de tiempo (fase 1C.5)`).
+Estado de referencia de la implementación: rama `pruebas-local-lindher`, commit `4e0277f` (`fix(envivo): resolve Deno diagnostics`).
+Cambios pendientes de commit: fases 1C.6 y corrección de tests Envivo.
 
 ---
 
@@ -109,9 +110,14 @@ Los cuerpos coinciden byte a byte. Además, 22 casos representativos coincidiero
 | 1C.4 — `npm run build` | correcto (vite v6.4.5, 2611 módulos, build en ~13 s) |
 | 1C.5 — `npm test` | **407 / 407** aprobados, 0 fallidos |
 | 1C.5 — `npm run build` | correcto (vite v6.4.5, 2612 módulos, build en 11,57 s) |
-| `git diff --check` | sin advertencias de whitespace en ambas fases |
+| 1C.6 — `npm test` | **407 / 407** aprobados, 0 fallidos |
+| 1C.6 — `npm run build` | correcto (vite v6.4.5, 2613 módulos, build en 11,46 s) |
+| `npm test` (suite completa) | **407 / 407** aprobados, 0 fallidos |
+| `deno check supabase/functions/envivo/index.ts` | correcto |
+| `deno lint supabase/functions/envivo/index.ts` | correcto |
+| `git diff --check` | sin advertencias de whitespace en todas las fases |
 
-La línea base quedó en 407 pruebas. La extracción de 1C.5 conservó el total y el chunk `AgroTrackPomalcaPage` reportó 912,89 KB; no se atribuyen cambios de rendimiento o tamaño a la extracción sin una medición específica.
+La línea base quedó en 407 pruebas. La extracción de 1C.5 y 1C.6 conservó el total y el chunk `AgroTrackPomalcaPage` reportó 920,28 KB tras 1C.6; no se atribuyen cambios de rendimiento o tamaño a las extracciones sin una medición específica.
 
 ---
 
@@ -133,14 +139,68 @@ La línea base quedó en 407 pruebas. La extracción de 1C.5 conservó el total 
 
 ---
 
-## 6. Lo que sigue (fases 1C.6 en adelante)
+## 6. Fase 1C.6: extracción de `codigoArea`
+
+### 6.1 Implementación
+
+El commit `db2dc6f` está commiteado. La fase 1C.6 extrae `codigoArea` de `src/lib/agrotrackVisitasDia.js` a `src/entities/vehiculo/lib/codigoArea.js` sin cambiar su comportamiento.
+
+- El cuerpo se copió literalmente (comentario, firma, parámetros, lógica de retorno).
+- Se eliminó la definición del módulo original en `agrotrackVisitasDia.js` sin crear reexportación ni wrapper.
+- Se actualizaron los 13 consumidores de producción y el test para importar desde `entities/vehiculo/lib/codigoArea.js`.
+
+### 6.2 Equivalencia mecánica
+
+Referencia obtenida con `git show HEAD:src/lib/agrotrackVisitasDia.js` en `/tmp/opencode/agrotrackVisitasDia.1C6-original.js`.
+- Comentario, firma y cuerpo: idénticos byte a byte.
+- SHA-256 del cuerpo: `c8ec24b53537b8d41a71eeebf71c968d70e6e825ef3032faff464230680088d4`.
+- Prueba diferencial: 146 casos (bordes de Kiro + 128 generados con semilla fija) pasaron bajo `TZ=UTC`.
+
+### 6.3 Archivos de 1C.6
+
+| Archivo | Cambio |
+|---|---|
+| `src/entities/vehiculo/lib/codigoArea.js` | Nuevo archivo, función `codigoArea` extraída |
+| `src/lib/agrotrackVisitasDia.js` | Eliminada definición de `codigoArea` |
+| `src/modules/gestion/ReportesPage.jsx` | Import desde `entities/vehiculo/lib/codigoArea` |
+| `src/features/agrotrack-geofences/lib/agrotrackReportesGeocercaHunterPuro.js` | Import desde `entities/vehiculo/lib/codigoArea` |
+| `src/components/gestion/fleet/FleetKilometrosDiarios.jsx` | Import desde `entities/vehiculo/lib/codigoArea` |
+| `src/components/gestion/fleet/FleetReports.jsx` | Import desde `entities/vehiculo/lib/codigoArea` |
+| `src/components/gestion/fleet/FleetEventsSummary.jsx` | Import desde `entities/vehiculo/lib/codigoArea` |
+| `src/components/gestion/fleet/FleetUnitStatus.jsx` | Import desde `entities/vehiculo/lib/codigoArea` |
+| `src/components/gestion/fleet/FleetSinReportar.jsx` | Import desde `entities/vehiculo/lib/codigoArea` |
+| `src/components/gestion/fleet/FleetGeofenceStatus.jsx` | Import desde `entities/vehiculo/lib/codigoArea` |
+| `src/components/gestion/fleet/FleetTablaDiariaGeocercas.jsx` | Import desde `entities/vehiculo/lib/codigoArea` |
+| `src/components/gestion/fleet/FleetGeofenceReports.jsx` | Import desde `entities/vehiculo/lib/codigoArea` |
+| `src/lib/exportExcel.js` | Import desde `entities/vehiculo/lib/codigoArea` |
+| `src/lib/exportExcelReportes.js` | Import desde `entities/vehiculo/lib/codigoArea` |
+| `src/lib/zonarVelocidades.js` | Import desde `entities/vehiculo/lib/codigoArea` |
+| `tests/visitasDia.test.mjs` | Import desde `entities/vehiculo/lib/codigoArea` |
+
+---
+
+## 7. Corrección de tests Envivo (compatibilidad Deno)
+
+### 7.1 Problema
+
+El simulador de `tests/envivoPresupuesto.test.mjs` solo aceptaba imports que comenzaban con `npm:`. La función Edge `supabase/functions/envivo/index.ts` importa `@supabase/supabase-js` (alias válido resuelto por `supabase/functions/deno.json` a `npm:@supabase/supabase-js@2`). El test fallaba al rechazar el import antes de ejecutar el handler.
+
+### 7.2 Solución
+
+Modificado únicamente `tests/envivoPresupuesto.test.mjs`:
+- Lee el import map de `supabase/functions/deno.json` y valida que `@supabase/supabase-js` → `npm:@supabase/supabase-js@2`.
+- El mock acepta solo el alias `@supabase/supabase-js` o su destino exacto; otros imports siguen fallando explícitamente.
+- No se modificó producción, `deno.json` ni `deno.lock`.
+
+---
+
+## 8. Lo que sigue (fases 1C.7 en adelante)
 
 Según el plan de `docs/Modularizacion-2026-12-14-fases-1A-a-1C3.md`:
 
 | Fase | Objetivo | Depende de |
 |------|----------|------------|
-| 1C.6 | Mover `codigoArea` a su destino (`entities/vehiculo/lib/` o `agrotrack-fleet/lib/`) | 1C.5 (opcional) |
-| 1C.7a | Mover lógica pura sin el mapa (`METRICAS`, `armarMatriz`, `filtrarVisitasPorRango`, `recortarVisitasConSql`, `PAGINA`) | 1C.5 |
+| 1C.7a | Mover lógica pura sin el mapa (`METRICAS`, `armarMatriz`, `filtrarVisitasPorRango`, `recortarVisitasConSql`, `PAGINA`) | 1C.6 |
 | 1C.7b | Mover lógica pura del mapa (`clasificadorVisitas`, `segmentosPaso`) | 1C.7a y permiso para tocar `FleetMap.jsx` |
 | 1C.8 | Acceso a datos (los 6 accesos + internos) | 1C.7a/b |
 
@@ -148,7 +208,7 @@ Cada fase requiere autorización expresa y termina con `npm test`, `npm run buil
 
 ---
 
-## 7. Pendientes abiertos
+## 9. Pendientes abiertos
 
-- Comprobar en el navegador la tabla diaria y los reportes de geocercas tras el cambio de imports de 1C.5.
-- Publicar los commits de 1C.4 y 1C.5 en `origin/pruebas-local-lindher` cuando el equipo lo autorice.
+- Comprobar en el navegador la tabla diaria y los reportes de geocercas tras el cambio de imports de 1C.5 y 1C.6.
+- Publicar los commits de 1C.4, 1C.5, 1C.6 y la corrección Envivo en `origin/pruebas-local-lindher` cuando el equipo lo autorice.
