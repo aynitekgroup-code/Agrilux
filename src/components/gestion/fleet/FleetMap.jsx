@@ -53,7 +53,8 @@ import { obtenerEstadoUnidadesFlota } from '../../../lib/agrotrackReportesGeocer
 import { obtenerEstadoVivo } from '../../../lib/agrotrackTiempoReal';
 import { describirPosicion } from '../../../lib/agrotrackReporteFilas.js';
 import { cargarGruposUnidades, guardarGrupoUnidad, listaGruposConocidos } from '../../../lib/agrotrackGrupos';
-import { clasificadorVisitas, leerVisitasPasoDia, segmentosPaso } from '../../../lib/agrotrackVisitasDia';
+import { leerVisitasPasoDia } from '../../../lib/agrotrackVisitasDia';
+import { clasificadorVisitas, segmentosPaso } from '../../../features/agrotrack-geofences/lib/clasificacionPaso';
 import { cargarGruposHunter, cargarRecorridoHunter, leerEstadoHunterVivo } from '../../../lib/hunterMapaDatos';
 import { cargarPaginaRecorrido, planearPaginas, textoVentana } from '../../../lib/agrotrackMapaHistorico';
 import { STATUS_META } from './fleetTokens';

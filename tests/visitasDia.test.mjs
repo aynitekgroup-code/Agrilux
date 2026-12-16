@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { filtrarVisitasPorRango } from '../src/features/agrotrack-geofences/lib/visitasRango.js';
 import { METRICAS, armarMatriz } from '../src/features/agrotrack-geofences/lib/matrizGeocercas.js';
-import { clasificadorVisitas, segmentosPaso } from '../src/lib/agrotrackVisitasDia.js';
+import { clasificadorVisitas, segmentosPaso } from '../src/features/agrotrack-geofences/lib/clasificacionPaso.js';
 import { partesLima, duracionTexto, horasDecimal } from '../src/shared/lib/tiempoLima.js';
 import { codigoArea } from '../src/entities/vehiculo/lib/codigoArea.js';
 
@@ -249,4 +249,29 @@ test('segmentosPaso no corta en el límite exacto y separa placas aunque manteng
     { placa: 'A', clase: 'paso', puntos: [[1, 2], [3, 4]] },
     { placa: 'B', clase: 'paso', puntos: [[5, 6]] },
   ]);
+});
+
+test('segmentosPaso devuelve vacío con puntos vacíos', () => {
+  assert.deepEqual(segmentosPaso([], () => 'paso'), []);
+});
+
+test('segmentosPaso corta un segmento ante un punto sin clase', () => {
+  const seg = segmentosPaso([
+    { placa: 'A', fecha: '2026-01-01T00:00:00Z', latitud: 1, longitud: 2 },
+    { placa: 'A', fecha: '2026-01-01T00:01:00Z', latitud: 3, longitud: 4 },
+    { placa: 'A', fecha: '2026-01-01T00:02:00Z', latitud: 5, longitud: 6 },
+  ], (_placa, fecha) => (fecha === '2026-01-01T00:01:00Z' ? null : 'paso'));
+  assert.deepEqual(seg, [
+    { placa: 'A', clase: 'paso', puntos: [[1, 2]] },
+    { placa: 'A', clase: 'paso', puntos: [[5, 6]] },
+  ]);
+});
+
+test('segmentosPaso aplica corteMs personalizado con comparación estricta', () => {
+  const puntos = [
+    { placa: 'A', fecha: '2026-01-01T00:00:00Z', latitud: 1, longitud: 2 },
+    { placa: 'A', fecha: '2026-01-01T00:03:00Z', latitud: 3, longitud: 4 },
+  ];
+  assert.equal(segmentosPaso(puntos, () => 'paso', 3 * 60 * 1000).length, 1);
+  assert.equal(segmentosPaso(puntos, () => 'paso', 2 * 60 * 1000).length, 2);
 });

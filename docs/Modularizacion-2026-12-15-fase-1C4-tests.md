@@ -1,8 +1,8 @@
-# Modularización de Agrilux: fases 1C.4 a 1C.7a.1 — caracterización y extracción de lógica pura (2026-12-15)
+# Modularización de Agrilux: fases 1C.4 a 1C.7b — caracterización y extracción de lógica pura (2026-12-15)
 
-Documento de seguimiento de las fases 1C.4 a 1C.7a.1 de la modularización progresiva.
+Documento de seguimiento de las fases 1C.4 a 1C.7b de la modularización progresiva.
 
-Estado funcional de referencia: rama `pruebas-local-lindher`, commit `2ee389b` (`refactor(geocerca): mover agrotrackDivisiones a entities (fase 1C.7a.1)`).
+Estado funcional de referencia: rama `pruebas-local-lindher`; la implementación de 1C.7b queda pendiente de auditoría independiente.
 
 ---
 
@@ -116,11 +116,15 @@ Los cuerpos coinciden byte a byte. Además, 22 casos representativos coincidiero
 | 1C.7a.1 — pruebas específicas | `divisiones` 3/3, `visitasDia` 20/20, `observacionesFlota` 20/20 y `hunterReportesGeocerca` 10/10 aprobados |
 | 1C.7a.1 — `npm test` | **407 / 407** aprobados, 0 fallidos |
 | 1C.7a.1 — `npm run build` | correcto; chunk `AgroTrackPomalcaPage` en 920,28 KB, sin variación atribuible a la migración |
+| 1C.7b — `tests/visitasDia.test.mjs` | **23 / 23** aprobados |
+| 1C.7b — `npm test` | **410 / 410** aprobados, 0 fallidos |
+| 1C.7b — `npm run build` | correcto; chunk `AgroTrackPomalcaPage` en 920,28 KB (250,98 KB gzip), sin variación |
+| 1C.7b — comparación diferencial | 66 casos deterministas, 0 diferencias bajo `TZ=UTC`, `TZ=America/Lima` y `TZ=Asia/Tokyo` |
 | `deno check supabase/functions/envivo/index.ts` | correcto |
 | `deno lint supabase/functions/envivo/index.ts` | correcto |
 | `git diff --check` | sin advertencias de whitespace en todas las fases |
 
-La línea base quedó en 407 pruebas. Las extracciones de 1C.5 a 1C.7a.1 conservaron el total y el chunk `AgroTrackPomalcaPage` reportó 920,28 KB tras 1C.7a.1; no se atribuyen cambios de rendimiento o tamaño a las extracciones sin una medición específica.
+La línea base quedó en 407 pruebas hasta 1C.7a.1. La fase 1C.7b añade tres caracterizaciones y eleva la suite a 410 pruebas. El chunk `AgroTrackPomalcaPage` se mantiene en 920,28 KB; no se atribuyen cambios de rendimiento o tamaño a las extracciones sin una medición específica.
 
 ---
 
@@ -239,7 +243,30 @@ La auditoría independiente confirmó la equivalencia funcional, la ausencia de 
 
 ---
 
-## 10. Lo que sigue (fases 1C.7 en adelante)
+## 10. Fase 1C.7b: extracción de clasificación y segmentos de paso
+
+La fase mueve `clasificadorVisitas` y `segmentosPaso` de `src/lib/agrotrackVisitasDia.js` a `src/features/agrotrack-geofences/lib/clasificacionPaso.js`. El nuevo módulo conserva `CLASES_PASO` como constante privada, con las clases `paso`, `trabajo` y `fuera`.
+
+| Archivo | Cambio |
+|---|---|
+| `src/features/agrotrack-geofences/lib/clasificacionPaso.js` | Nuevo módulo con las dos funciones y su constante privada. |
+| `src/lib/agrotrackVisitasDia.js` | Elimina únicamente la constante y las dos implementaciones extraídas; conserva lecturas, recorte SQL, `PAGINA` y `MAX_PAGINAS`. |
+| `src/components/gestion/fleet/FleetMap.jsx` | Mantiene `leerVisitasPasoDia` desde `agrotrackVisitasDia`; importa solo las dos funciones extraídas desde el feature. |
+| `tests/visitasDia.test.mjs` | Cambia el origen del import y añade tres pruebas de caracterización. |
+
+Los cuerpos de constante y funciones se conservaron byte a byte respecto a `HEAD` antes de la extracción (SHA-256 `720f3f772008f37328730e7bb32f757e9e8c6273d7c768182543193bf7ed10a2`). No hay reexports, wrappers ni dependencias entre features.
+
+Las pruebas añadidas cubren:
+
+- Arreglo vacío de puntos.
+- Punto sin clase entre dos puntos de la misma clase, que cierra el segmento y deja al punto como referencia temporal.
+- `corteMs` personalizado, conservando que solo un hueco estrictamente mayor al límite inicia otro segmento.
+
+La comparación diferencial ejecutó 16 consultas de clasificación y 6 escenarios de segmentación por cada zona horaria: `UTC`, `America/Lima` y `Asia/Tokyo`. Los 66 resultados coincidieron exactamente con la implementación de `HEAD` y no se encontraron diferencias.
+
+---
+
+## 11. Lo que sigue (fases 1C.7 en adelante)
 
 Según el plan de `docs/Modularizacion-2026-12-14-fases-1A-a-1C3.md`:
 
@@ -247,14 +274,14 @@ Según el plan de `docs/Modularizacion-2026-12-14-fases-1A-a-1C3.md`:
 |------|----------|------------|
 | 1C.7a | Extraer `METRICAS`, `armarMatriz` y `filtrarVisitasPorRango` | Completada en `9c14ac7` |
 | 1C.7a.1 | Mover `agrotrackDivisiones` a la entidad geocerca | Completada en `2ee389b` |
-| 1C.7b | Mover lógica pura del mapa (`clasificadorVisitas`, `segmentosPaso`) | 1C.7a y permiso para tocar `FleetMap.jsx` |
-| 1C.8 | Acceso a datos (los 6 accesos + internos) | 1C.7a/b |
+| 1C.7b | Mover `clasificadorVisitas` y `segmentosPaso` | Implementada; pendiente de auditoría independiente |
+| 1C.8 | Acceso a datos (los 6 accesos + internos) | 1C.7a/b y autorización expresa |
 
 Cada fase requiere autorización expresa y termina con `npm test`, `npm run build` y `git diff --check`.
 
 ---
 
-## 11. Pendientes abiertos
+## 12. Pendientes abiertos
 
-- Comprobar en el navegador la tabla diaria y los reportes de geocercas tras los cambios de imports de 1C.5 a 1C.7a.1.
-- Publicar los commits de 1C.4 a 1C.7a.1 y la corrección Envivo en `origin/pruebas-local-lindher` cuando el equipo lo autorice.
+- Ejecutar la auditoría independiente de 1C.7b y comprobar en el navegador la capa de pasos del mapa junto con la tabla diaria y los reportes de geocercas.
+- Publicar los commits de 1C.4 a 1C.7b y la corrección Envivo en `origin/pruebas-local-lindher` cuando el equipo lo autorice.
