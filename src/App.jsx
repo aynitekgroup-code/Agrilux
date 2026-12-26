@@ -36,6 +36,7 @@ const CicloCultivo = lazy(() => import('./modules/ciclo/CicloPage'));
 const Gestion = lazy(() => import('./modules/gestion/GestionPage'));
 const Sentinel = lazy(() => import('./modules/sentinel/SentinelPage'));
 const Nax = lazy(() => import('./modules/nax/NaxPage'));
+const NaxMapa = lazy(() => import('./modules/nax/MapaNax'));
 const AgroTrackPomalca = lazy(() => import('./modules/gestion/AgroTrackPomalcaPage'));
 const Admin = lazy(() => import('./pages/admin/Admin'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
@@ -100,6 +101,15 @@ function RutaNax() {
   if (auth.empresasCargadasUsuario !== auth.user.uid) return <div role="status" className="p-6">Comprobando acceso…</div>;
   if (!puedeVerSentinel(auth)) return <Navigate to="/gestion" replace />;
   return <Nax />;
+}
+
+function RutaNaxMapa() {
+  const auth = useAuth();
+  if (!auth.user) return <Navigate to="/registro" replace />;
+  if (!auth.isAprobado) return <PantallaPendiente />;
+  if (auth.empresasCargadasUsuario !== auth.user.uid) return <div role="status" className="p-6">Comprobando acceso…</div>;
+  if (!puedeVerSentinel(auth)) return <Navigate to="/gestion" replace />;
+  return <NaxMapa />;
 }
 
 function PantallaPendiente() {
@@ -321,6 +331,7 @@ function AppRoutes() {
             <Route path="/gestion/finanzas" element={<Navigate to="/gestion" replace />} />
             <Route path="/sentinel" element={<RutaSentinel />} />
             <Route path="/nax" element={<RutaNax />} />
+            <Route path="/nax/mapa" element={<RutaNaxMapa />} />
             <Route path="/empresa/miembros" element={
               <EmpresaGuard>
                 <EmpresaMiembros />

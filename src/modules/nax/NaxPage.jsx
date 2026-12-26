@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { X, Search, Satellite, Droplets, Sprout, FlaskConical, Tractor, Image as ImageIcon, AlertTriangle, Gauge } from 'lucide-react';
+import { X, Search, Satellite, Droplets, Sprout, FlaskConical, Tractor, Image as ImageIcon, AlertTriangle, Gauge, Map as MapIcon } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { HERRAMIENTAS, GRUPOS } from './herramientas';
 
 const card = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md hover:border-emerald-300 text-left w-full';
@@ -170,16 +171,24 @@ export default function NaxPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
       <header className="mb-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-700 text-white">
-            <Satellite size={22} />
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-700 text-white">
+              <Satellite size={22} />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900">Herramientas satelitales</h1>
+              <p className="text-sm text-slate-500">
+                Catálogo de analítica agrícola por satélite para caña de azúcar
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Herramientas satelitales</h1>
-            <p className="text-sm text-slate-500">
-              Catálogo de analítica agrícola por satélite para caña de azúcar
-            </p>
-          </div>
+          <Link
+            to="/nax/mapa"
+            className="flex shrink-0 items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+          >
+            <MapIcon size={16} /> Abrir mapa
+          </Link>
         </div>
         <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
           <strong>Catálogo de referencia.</strong> Estas fichas describen el alcance funcional previsto.
