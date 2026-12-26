@@ -30,6 +30,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Radio,
+  Satellite,
 } from 'lucide-react';
 import { useAuth } from '../../lib/AuthContext';
 import { puedeVerSentinel, soloModuloGestion } from '../../lib/alcanceNavegacion';
@@ -43,6 +44,7 @@ const navItems = [
   { path: '/parcela', icon: Leaf, label: 'Parcela' },
   { path: '/gestion', icon: ClipboardList, label: 'Gestión' },
   { path: '/sentinel', icon: Radio, label: 'Sentinel AI' },
+  { path: '/nax', icon: Satellite, label: 'Herramientas satelitales' },
 ];
 
 const ADMIN_EMAIL = 'aynitek.group@gmail.com';
@@ -72,7 +74,7 @@ export default function WebLayout({ children }) {
   });
   const itemsNavegacion = (soloGestion
     ? navItems.filter((item) => item.path === '/gestion')
-    : navItems).filter((item) => item.path !== '/sentinel' || puedeVerSentinel({ user, empresa_activa_id, empresas_disponibles, empresasCargadasUsuario }));
+    : navItems).filter((item) => !['/sentinel', '/nax'].includes(item.path) || puedeVerSentinel({ user, empresa_activa_id, empresas_disponibles, empresasCargadasUsuario }));
 
   const handleLogout = async () => {
     await logout();
