@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from
 import { AuthProvider, useAuth } from './lib/AuthContext';
 import { AgentProvider } from './lib/AgentContext';
 import { useExperienceType } from './lib/useExperienceType';
-import { puedeVerSentinel, soloModuloGestion } from './lib/alcanceNavegacion';
+import { puedeVerSentinel, puedeVerNax, soloModuloGestion } from './lib/alcanceNavegacion';
 import WebLayout from './components/layout/WebLayout';
 import MobileLayout from './components/layout/MobileLayout';
 import SelectorUbicacion from './components/SelectorUbicacion';
@@ -99,7 +99,7 @@ function RutaNax() {
   if (!auth.user) return <Navigate to="/registro" replace />;
   if (!auth.isAprobado) return <PantallaPendiente />;
   if (auth.empresasCargadasUsuario !== auth.user.uid) return <div role="status" className="p-6">Comprobando acceso…</div>;
-  if (!puedeVerSentinel(auth)) return <Navigate to="/gestion" replace />;
+  if (!puedeVerNax(auth)) return <Navigate to="/gestion" replace />;
   return <Nax />;
 }
 
@@ -108,7 +108,7 @@ function RutaNaxMapa() {
   if (!auth.user) return <Navigate to="/registro" replace />;
   if (!auth.isAprobado) return <PantallaPendiente />;
   if (auth.empresasCargadasUsuario !== auth.user.uid) return <div role="status" className="p-6">Comprobando acceso…</div>;
-  if (!puedeVerSentinel(auth)) return <Navigate to="/gestion" replace />;
+  if (!puedeVerNax(auth)) return <Navigate to="/gestion" replace />;
   return <NaxMapa />;
 }
 

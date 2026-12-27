@@ -40,3 +40,15 @@ export function puedeVerSentinel({ user, empresa_activa_id, empresas_disponibles
   const activa = empresas.find((e) => e.id === empresa_activa_id);
   return Boolean(activa) && !empresas.some((e) => normalizar(e.nombre) === 'pomalca');
 }
+
+/**
+ * Herramientas satelitales (NAX): disponible para cualquier usuario en sesión,
+ * aprobado y con una empresa activa. A diferencia de Sentinel, SÍ incluye a
+ * Pomalca, porque el catálogo y el mapa están orientados a caña de azúcar.
+ * Falla cerrado mientras se cargan las membresías.
+ */
+export function puedeVerNax({ user, empresa_activa_id, empresas_disponibles, empresasCargadasUsuario } = {}) {
+  if (!user?.uid || empresasCargadasUsuario !== user.uid || !empresa_activa_id) return false;
+  const empresas = Array.isArray(empresas_disponibles) ? empresas_disponibles : [];
+  return Boolean(empresas.find((e) => e.id === empresa_activa_id));
+}

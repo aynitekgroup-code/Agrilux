@@ -33,7 +33,7 @@ import {
   Satellite,
 } from 'lucide-react';
 import { useAuth } from '../../lib/AuthContext';
-import { puedeVerSentinel, soloModuloGestion } from '../../lib/alcanceNavegacion';
+import { puedeVerSentinel, puedeVerNax, soloModuloGestion } from '../../lib/alcanceNavegacion';
 import OnlineStatus from '../OnlineStatus';
 import AgentStatus from '../AgentStatus';
 import { AdminAccessModal, ChangePasswordModal, EmpresaDataModal, EmpresaSelectorModal, LocationSelectorModal, UserProfileModal } from './SharedModals';
@@ -72,9 +72,14 @@ export default function WebLayout({ children }) {
     empresas_disponibles,
     email: user?.email,
   });
+  const authNav = { user, empresa_activa_id, empresas_disponibles, empresasCargadasUsuario };
   const itemsNavegacion = (soloGestion
-    ? navItems.filter((item) => item.path === '/gestion')
-    : navItems).filter((item) => !['/sentinel', '/nax'].includes(item.path) || puedeVerSentinel({ user, empresa_activa_id, empresas_disponibles, empresasCargadasUsuario }));
+    ? navItems.filter((item) => item.path === '/gestion' || item.path === '/nax')
+    : navItems).filter((item) => {
+      if (item.path === '/sentinel') return puedeVerSentinel(authNav);
+      if (item.path === '/nax') return puedeVerNax(authNav);
+      return true;
+    });
 
   const handleLogout = async () => {
     await logout();
