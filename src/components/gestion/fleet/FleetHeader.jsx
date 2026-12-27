@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
 import {
   LayoutDashboard,
   Fuel,
@@ -10,8 +11,10 @@ import {
   Menu,
   X,
   ChevronRight,
+  Satellite,
 } from 'lucide-react';
 import { useAuth } from '../../../lib/AuthContext';
+import { puedeVerNax } from '../../../lib/alcanceNavegacion';
 
 /**
  * Secciones de AgroTrack.
@@ -29,7 +32,8 @@ export const FLEET_SECTIONS = [
 ];
 
 export default function FleetHeader({ activeSection, onSectionChange, pendingAlerts = 0, fuente = 'demo', modulos = {}, onModuloChange }) {
-  const { user, empresa_activa_id, empresas_disponibles } = useAuth();
+  const { user, empresa_activa_id, empresas_disponibles, empresasCargadasUsuario } = useAuth();
+  const verNax = puedeVerNax({ user, empresa_activa_id, empresas_disponibles, empresasCargadasUsuario });
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [modulosAbiertos, setModulosAbiertos] = useState('');
   const [posicionMenu, setPosicionMenu] = useState(null);
@@ -114,7 +118,18 @@ export default function FleetHeader({ activeSection, onSectionChange, pendingAle
             </div>
             <p className="mt-0.5 hidden text-sm text-slate-500 sm:block">Sistema de Gestión y Monitoreo de Flota Vehicular</p>
           </div>
-          <div className="ml-auto hidden items-center gap-3 sm:flex">
+          {verNax && (
+            <Link
+              to="/nax"
+              title="Abrir Herramientas satelitales"
+              className="ml-auto flex shrink-0 items-center gap-1.5 rounded-lg bg-forest px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-forest/90 sm:text-sm"
+            >
+              <Satellite size={16} />
+              <span className="hidden sm:inline">Herramientas satelitales</span>
+              <span className="sm:hidden">Satélite</span>
+            </Link>
+          )}
+          <div className={`hidden items-center gap-3 sm:flex ${verNax ? 'ml-2' : 'ml-auto'}`}>
             <p className="hidden text-right text-sm font-semibold text-slate-800 sm:block">{user?.nombre || 'Usuario Agrilux'}</p>
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-forest/10 font-bold text-forest">{inicial}</div>
           </div>
