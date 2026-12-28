@@ -282,7 +282,7 @@ export default function MapaNax() {
         {!esRgb && (
           <div className={`${panel} absolute left-3 top-16 z-[1200] w-56 p-3`}>
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-emerald-700">{herr.label}</p>
-            {fuente === 'real' && divisiones.length > 1 && (
+            {divisiones.length > 1 && (
               <label className="mb-2 block">
                 <span className="text-[11px] font-medium text-slate-500">División</span>
                 <select
@@ -299,7 +299,7 @@ export default function MapaNax() {
               <Stat k="Media" v={fmtValor(stats.media, stats.modo)} />
               <Stat k="Mediana" v={fmtValor(stats.mediana, stats.modo)} />
               <Stat k="Hectáreas" v={stats.hectareas.toLocaleString('es-PE', { maximumFractionDigits: 1 })} />
-              <Stat k={fuente === 'real' ? 'Campos' : 'Lotes'} v={lotesVisibles.length} />
+              <Stat k={fuente === 'real' || divisiones.length > 1 ? 'Campos' : 'Lotes'} v={lotesVisibles.length} />
             </div>
             {herr.id === 'ndvi' && fuente === 'real' && (
               <button

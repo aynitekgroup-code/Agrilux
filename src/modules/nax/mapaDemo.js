@@ -81,7 +81,8 @@ export function generarLotesDemo() {
       const variedades = ['CG02163', 'H57-5174', 'PCG12-745', 'LRA06-787', 'RB86-7515'];
       lotes.push({
         id: `lote-${f}-${c}`,
-        nombre: `Lote ${String.fromCharCode(65 + f)}${c + 1}`,
+        nombre: `Campo ${String.fromCharCode(65 + f)}${c + 1}`,
+        division: `División ${1 + (f % 4)}`,
         variedad: variedades[n % variedades.length],
         hectareas,
         coords,
