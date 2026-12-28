@@ -85,6 +85,7 @@ export default function MapaNax() {
   const [herr, setHerr] = useState(HERRAMIENTAS_MAPA[0]);
   const [fechaIdx, setFechaIdx] = useState(fechas.length - 1);
   const [sel, setSel] = useState(null);
+  const [divisionSel, setDivisionSel] = useState('todas');
   const [selIdx, setSelIdx] = useState(null); // índice real del lote seleccionado
   const [selCargando, setSelCargando] = useState(false);
 
@@ -99,6 +100,7 @@ export default function MapaNax() {
     setFuente('cargando');
     setIdxReal({});
     setSel(null);
+    setDivisionSel('todas');
     if (!empresa) {
       setLotes(demoLotes);
       setFuente('demo');
@@ -123,10 +125,22 @@ export default function MapaNax() {
     return () => { vivo = false; };
   }, [empresa, demoLotes]);
 
-  const bounds = useMemo(() => {
-    const all = lotes.flatMap((l) => l.coords);
-    return all.length ? L.latLngBounds(all) : null;
+  // Divisiones (jerarquía Pomalca: División > Campo > Cuartel). Hoy cada
+  // geocerca es un CAMPO; la agrupamos por su división.
+  const divisiones = useMemo(() => {
+    const set = new Set(lotes.map((l) => l.division).filter(Boolean));
+    return [...set].sort((a, b) => a.localeCompare(b, 'es'));
   }, [lotes]);
+
+  const lotesVisibles = useMemo(
+    () => (divisionSel === 'todas' ? lotes : lotes.filter((l) => l.division === divisionSel)),
+    [lotes, divisionSel],
+  );
+
+  const bounds = useMemo(() => {
+    const all = lotesVisibles.flatMap((l) => l.coords);
+    return all.length ? L.latLngBounds(all) : null;
+  }, [lotesVisibles]);
 
   const esRgb = herr.modo === 'rgb';
   const ndviRealActivo = herr.id === 'ndvi' && fuente === 'real' && Object.keys(idxReal).length > 0;
@@ -134,7 +148,7 @@ export default function MapaNax() {
 
   // Valor/color por lote para la herramienta y fecha actuales.
   const pintado = useMemo(() => {
-    return lotes.map((l) => {
+    return lotesVisibles.map((l) => {
       if (ndviRealActivo) {
         const r = idxReal[l.id];
         if (r && r.ndvi != null) {
@@ -146,12 +160,12 @@ export default function MapaNax() {
       const v = valorDemo(l.id, herr.id, fechaIdx);
       return { lote: l, color: colorPorValor(v, herr.modo), v };
     });
-  }, [lotes, herr, fechaIdx, esRgb, ndviRealActivo, idxReal]);
+  }, [lotesVisibles, herr, fechaIdx, esRgb, ndviRealActivo, idxReal]);
 
   const stats = useMemo(() => {
-    const ha = lotes.reduce((s, l) => s + l.hectareas, 0);
+    const ha = lotesVisibles.reduce((s, l) => s + l.hectareas, 0);
     if (ndviRealActivo) {
-      const vs = Object.values(idxReal).map((r) => r?.ndvi).filter((n) => n != null);
+      const vs = lotesVisibles.map((l) => idxReal[l.id]?.ndvi).filter((n) => n != null);
       return {
         media: vs.length ? vs.reduce((s, v) => s + v, 0) / vs.length : 0,
         mediana: mediana(vs),
@@ -168,12 +182,12 @@ export default function MapaNax() {
       nubosidad: nubosidadDemo(fechaIdx),
       modo: herr.modo,
     };
-  }, [pintado, lotes, fechaIdx, ndviRealActivo, idxReal, herr.modo]);
+  }, [pintado, lotesVisibles, fechaIdx, ndviRealActivo, idxReal, herr.modo]);
 
-  // Cargar NDVI real para los lotes (limitado) desde api/sentinel.
+  // Cargar NDVI real para los campos visibles (limitado) desde api/sentinel.
   async function cargarNdviReal() {
     if (ndviCargando || fuente !== 'real') return;
-    const objetivo = lotes.slice(0, MAX_NDVI);
+    const objetivo = lotesVisibles.slice(0, MAX_NDVI);
     setNdviCargando(true);
     setNdviProg({ hechos: 0, total: objetivo.length });
     const acc = {};
@@ -204,9 +218,11 @@ export default function MapaNax() {
       {/* Banner según la fuente de datos */}
       {fuente === 'real' ? (
         <div className="mb-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-          <strong>Polígonos reales</strong> de tu empresa (agrotrack_geocercas): {lotes.length} lotes.
-          El semáforo por defecto es <strong>demostración</strong>; usa <strong>“Cargar NDVI real”</strong> para
-          traer índices Sentinel-2 reales por lote (se marcan los estimados).
+          <strong>Campos reales</strong> de tu empresa (agrotrack_geocercas): {lotes.length} campos
+          {divisiones.length > 0 ? ` en ${divisiones.length} división(es)` : ''}. Unidad = campo; cuando se
+          importen los <strong>cuarteles</strong> (unidad mínima) el análisis bajará a ese nivel. El semáforo por
+          defecto es <strong>demostración</strong>; usa <strong>“Cargar NDVI real”</strong> para traer índices
+          Sentinel-2 reales por campo (se marcan los estimados).
         </div>
       ) : (
         <div className="mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
@@ -266,11 +282,24 @@ export default function MapaNax() {
         {!esRgb && (
           <div className={`${panel} absolute left-3 top-16 z-[1200] w-56 p-3`}>
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-emerald-700">{herr.label}</p>
+            {fuente === 'real' && divisiones.length > 1 && (
+              <label className="mb-2 block">
+                <span className="text-[11px] font-medium text-slate-500">División</span>
+                <select
+                  value={divisionSel}
+                  onChange={(e) => { setDivisionSel(e.target.value); setSel(null); }}
+                  className="mt-0.5 w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+                >
+                  <option value="todas">Todas ({divisiones.length})</option>
+                  {divisiones.map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </label>
+            )}
             <div className="grid grid-cols-2 gap-2 text-sm">
               <Stat k="Media" v={fmtValor(stats.media, stats.modo)} />
               <Stat k="Mediana" v={fmtValor(stats.mediana, stats.modo)} />
               <Stat k="Hectáreas" v={stats.hectareas.toLocaleString('es-PE', { maximumFractionDigits: 1 })} />
-              <Stat k="Lotes" v={lotes.length} />
+              <Stat k={fuente === 'real' ? 'Campos' : 'Lotes'} v={lotesVisibles.length} />
             </div>
             {herr.id === 'ndvi' && fuente === 'real' && (
               <button
@@ -287,7 +316,7 @@ export default function MapaNax() {
             )}
             {ndviRealActivo && (
               <p className="mt-2 text-[11px] leading-snug text-slate-500">
-                NDVI Sentinel-2 real · {Object.values(idxReal).filter((r) => r?.real).length} lotes con imagen,
+                NDVI Sentinel-2 real · {Object.values(idxReal).filter((r) => r?.real).length} campos con imagen,
                 {' '}{Object.values(idxReal).filter((r) => r && !r.real).length} estimados (contorno punteado).
               </p>
             )}
