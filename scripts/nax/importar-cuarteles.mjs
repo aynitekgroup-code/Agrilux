@@ -35,7 +35,12 @@ if (!baseArg) {
 }
 
 const base = baseArg.replace(/\.(shp|dbf|prj|shx)$/i, '');
-const toDate = (v) => (v ? String(v).slice(0, 10) : null);
+const toDate = (v) => {
+  if (!v) return null;
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10);
+  const s = String(v);
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
+};
 const num = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
 const int = (v) => (v == null || v === '' ? null : parseInt(v, 10));
 
