@@ -10,6 +10,7 @@
 import { listarGeocercas } from '../../lib/agrotrackGeocercas';
 import { partesDe, anilloAbierto, areaHectareas } from '../../lib/geocercasGeometria';
 import { getSentinelNDVI } from '../../lib/externalApis';
+import { supabase } from '../../lib/supabase';
 
 /** Convierte una geocerca (GeoJSON) en un lote del mapa, o null si no sirve. */
 export function geocercaALote(g) {
@@ -66,6 +67,50 @@ export async function cargarIndiceReal(lote, { dias = 0 } = {}) {
     recomendacion: data?.recomendacion || null,
     resolucion_m: data?.resolucion_m ?? null,
   };
+}
+
+/** Convierte una fila de nax_cuarteles en un lote del mapa. */
+export function cuartelALote(c) {
+  const partes = partesDe(c?.geometria);
+  if (!partes.length || !partes[0]?.length) return null;
+  const anillo = anilloAbierto(partes[0][0]); // [lon, lat]
+  if (anillo.length < 3) return null;
+  const coords = anillo.map(([lon, lat]) => [lat, lon]);
+  const lat = anillo.reduce((s, p) => s + p[1], 0) / anillo.length;
+  const lon = anillo.reduce((s, p) => s + p[0], 0) / anillo.length;
+  const seg = c.n_segmento ?? c.enlace ?? '';
+  return {
+    id: c.id,
+    nombre: c.campo ? `${c.campo} · ${seg}`.trim() : (c.enlace || 'Cuartel'),
+    division: c.division || null,
+    campo: c.campo || null,
+    variedad: c.variedad || null,
+    estado: c.estado || null,
+    hectareas: c.area_ha != null ? Math.round(c.area_ha * 10) / 10 : 0,
+    coords,
+    anillo,
+    centro: { lat, lon },
+  };
+}
+
+/** Divisiones de cuarteles de la empresa (sin traer geometrías). */
+export async function cargarDivisionesCuarteles(empresaId) {
+  if (!empresaId) return [];
+  const { data, error } = await supabase.rpc('nax_cuarteles_divisiones', { p_empresa_id: empresaId });
+  if (error) return [];
+  return (data || []).filter((d) => d.division);
+}
+
+/** Carga los cuarteles de una división desde nax_cuarteles. */
+export async function cargarCuarteles(empresaId, division) {
+  if (!empresaId || !division) return [];
+  const { data, error } = await supabase
+    .from('nax_cuarteles')
+    .select('id,enlace,n_segmento,division,anexo,campo,variedad,estado,area_ha,geometria')
+    .eq('empresa_id', empresaId)
+    .eq('division', division);
+  if (error) throw error;
+  return (data || []).map(cuartelALote).filter(Boolean);
 }
 
 /** Ejecuta fn sobre items con un máximo de `limit` en paralelo. */

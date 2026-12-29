@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, Cloud, X, ArrowLeft, Loader2, Satellite, Ref
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../lib/AuthContext';
 import { generarLotesDemo, fechasDemo, valorDemo, nubosidadDemo } from './mapaDemo';
-import { cargarLotesReales, cargarIndiceReal, mapLimit } from './datosMapa';
+import { cargarLotesReales, cargarIndiceReal, mapLimit, cargarDivisionesCuarteles, cargarCuarteles } from './datosMapa';
 
 // Cuántos lotes consultar al motor Sentinel al pulsar "Cargar NDVI real".
 const MAX_NDVI = 40;
@@ -89,6 +89,12 @@ export default function MapaNax() {
   const [selIdx, setSelIdx] = useState(null); // índice real del lote seleccionado
   const [selCargando, setSelCargando] = useState(false);
 
+  // Nivel de la jerarquía: 'campo' (geocercas) o 'cuartel' (nax_cuarteles).
+  const [nivel, setNivel] = useState('campo');
+  const [divCuarteles, setDivCuarteles] = useState([]); // [{division,n,area_ha}]
+  const [cuarteles, setCuarteles] = useState([]);
+  const [cuartelesCargando, setCuartelesCargando] = useState(false);
+
   // NDVI real por lote: { [loteId]: { ndvi, real, source } }
   const [idxReal, setIdxReal] = useState({});
   const [ndviCargando, setNdviCargando] = useState(false);
@@ -101,6 +107,9 @@ export default function MapaNax() {
     setIdxReal({});
     setSel(null);
     setDivisionSel('todas');
+    setNivel('campo');
+    setCuarteles([]);
+    setDivCuarteles([]);
     if (!empresa) {
       setLotes(demoLotes);
       setFuente('demo');
@@ -122,20 +131,37 @@ export default function MapaNax() {
         setLotes(demoLotes);
         setFuente('demo');
       });
+    // Cuarteles (unidad mínima) disponibles para esta empresa, si los hay.
+    cargarDivisionesCuarteles(empresa)
+      .then((divs) => { if (vivo) setDivCuarteles(divs); })
+      .catch(() => { if (vivo) setDivCuarteles([]); });
     return () => { vivo = false; };
   }, [empresa, demoLotes]);
+
+  // En nivel cuartel, cargar los cuarteles de la división seleccionada.
+  useEffect(() => {
+    if (nivel !== 'cuartel' || fuente !== 'real' || !empresa || !divisionSel || divisionSel === 'todas') return undefined;
+    let vivo = true;
+    setCuartelesCargando(true); setSel(null); setIdxReal({});
+    cargarCuarteles(empresa, divisionSel)
+      .then((cs) => { if (vivo) setCuarteles(cs); })
+      .catch(() => { if (vivo) setCuarteles([]); })
+      .finally(() => { if (vivo) setCuartelesCargando(false); });
+    return () => { vivo = false; };
+  }, [nivel, fuente, empresa, divisionSel]);
 
   // Divisiones (jerarquía Pomalca: División > Campo > Cuartel). Hoy cada
   // geocerca es un CAMPO; la agrupamos por su división.
   const divisiones = useMemo(() => {
+    if (nivel === 'cuartel') return divCuarteles.map((d) => d.division);
     const set = new Set(lotes.map((l) => l.division).filter(Boolean));
     return [...set].sort((a, b) => a.localeCompare(b, 'es'));
-  }, [lotes]);
+  }, [lotes, nivel, divCuarteles]);
 
-  const lotesVisibles = useMemo(
-    () => (divisionSel === 'todas' ? lotes : lotes.filter((l) => l.division === divisionSel)),
-    [lotes, divisionSel],
-  );
+  const lotesVisibles = useMemo(() => {
+    if (nivel === 'cuartel') return cuarteles;
+    return divisionSel === 'todas' ? lotes : lotes.filter((l) => l.division === divisionSel);
+  }, [nivel, cuarteles, lotes, divisionSel]);
 
   const bounds = useMemo(() => {
     const all = lotesVisibles.flatMap((l) => l.coords);
@@ -218,11 +244,12 @@ export default function MapaNax() {
       {/* Banner según la fuente de datos */}
       {fuente === 'real' ? (
         <div className="mb-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-          <strong>Campos reales</strong> de tu empresa (agrotrack_geocercas): {lotes.length} campos
-          {divisiones.length > 0 ? ` en ${divisiones.length} división(es)` : ''}. Unidad = campo; cuando se
-          importen los <strong>cuarteles</strong> (unidad mínima) el análisis bajará a ese nivel. El semáforo por
-          defecto es <strong>demostración</strong>; usa <strong>“Cargar NDVI real”</strong> para traer índices
-          Sentinel-2 reales por campo (se marcan los estimados).
+          <strong>Datos reales</strong> de tu empresa. {nivel === 'cuartel'
+            ? <>Nivel <strong>cuartel</strong> (unidad mínima): {lotesVisibles.length} cuarteles de {divisionSel}.</>
+            : <>Nivel <strong>campo</strong>: {lotes.length} campos (agrotrack_geocercas).</>}
+          {divCuarteles.length > 0 ? ' Cambia entre Campos/Cuarteles arriba a la izquierda.' : ''}
+          {' '}El semáforo por defecto es <strong>demostración</strong>; usa <strong>“Cargar NDVI real”</strong> para
+          traer índices Sentinel-2 reales (se marcan los estimados).
         </div>
       ) : (
         <div className="mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
@@ -282,7 +309,24 @@ export default function MapaNax() {
         {!esRgb && (
           <div className={`${panel} absolute left-3 top-16 z-[1200] w-56 p-3`}>
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-emerald-700">{herr.label}</p>
-            {divisiones.length > 1 && (
+            {fuente === 'real' && divCuarteles.length > 0 && (
+              <div className="mb-2 flex gap-1 rounded-lg bg-slate-100 p-0.5">
+                {[['campo', 'Campos'], ['cuartel', 'Cuarteles']].map(([id, label]) => (
+                  <button
+                    key={id}
+                    onClick={() => {
+                      if (id === nivel) return;
+                      setNivel(id);
+                      setIdxReal({}); setSel(null);
+                      setDivisionSel(id === 'cuartel' ? (divCuarteles[0]?.division || '') : 'todas');
+                      if (id === 'campo') setCuarteles([]);
+                    }}
+                    className={`flex-1 rounded-md px-2 py-1 text-xs font-semibold transition ${nivel === id ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+                  >{label}</button>
+                ))}
+              </div>
+            )}
+            {divisiones.length > (nivel === 'cuartel' ? 0 : 1) && (
               <label className="mb-2 block">
                 <span className="text-[11px] font-medium text-slate-500">División</span>
                 <select
@@ -290,16 +334,19 @@ export default function MapaNax() {
                   onChange={(e) => { setDivisionSel(e.target.value); setSel(null); }}
                   className="mt-0.5 w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
                 >
-                  <option value="todas">Todas ({divisiones.length})</option>
+                  {nivel !== 'cuartel' && <option value="todas">Todas ({divisiones.length})</option>}
                   {divisiones.map((d) => <option key={d} value={d}>{d}</option>)}
                 </select>
               </label>
+            )}
+            {cuartelesCargando && (
+              <p className="mb-2 flex items-center gap-1.5 text-[11px] text-slate-500"><Loader2 size={12} className="animate-spin" /> Cargando cuarteles…</p>
             )}
             <div className="grid grid-cols-2 gap-2 text-sm">
               <Stat k="Media" v={fmtValor(stats.media, stats.modo)} />
               <Stat k="Mediana" v={fmtValor(stats.mediana, stats.modo)} />
               <Stat k="Hectáreas" v={stats.hectareas.toLocaleString('es-PE', { maximumFractionDigits: 1 })} />
-              <Stat k={fuente === 'real' || divisiones.length > 1 ? 'Campos' : 'Lotes'} v={lotesVisibles.length} />
+              <Stat k={nivel === 'cuartel' ? 'Cuarteles' : (fuente === 'real' || divisiones.length > 1 ? 'Campos' : 'Lotes')} v={lotesVisibles.length} />
             </div>
             {herr.id === 'ndvi' && fuente === 'real' && (
               <button
@@ -373,7 +420,9 @@ export default function MapaNax() {
             </div>
             <div className="mt-2 space-y-1 text-sm">
               {sel.division && <Stat k="División" v={sel.division} />}
+              {sel.campo && <Stat k="Campo" v={sel.campo} />}
               {sel.variedad && <Stat k="Variedad" v={sel.variedad} />}
+              {sel.estado && <Stat k="Estado seg." v={sel.estado} />}
               <Stat k="Superficie" v={`${sel.hectareas} ha`} />
               {fuente === 'real' ? (
                 selCargando ? (
