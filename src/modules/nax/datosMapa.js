@@ -69,13 +69,44 @@ export async function cargarIndiceReal(lote, { dias = 0 } = {}) {
   };
 }
 
+/**
+ * Simplifica un anillo [lon,lat] con Douglas-Peucker (tolerancia en grados).
+ * Reduce vértices para que miles de cuarteles se rendericen con fluidez.
+ */
+export function simplificarAnillo(puntos, tol = 0.00002) {
+  if (puntos.length <= 4) return puntos;
+  const sq = (x) => x * x;
+  const distSeg = (p, a, b) => {
+    let x = a[0], y = a[1];
+    let dx = b[0] - x, dy = b[1] - y;
+    if (dx !== 0 || dy !== 0) {
+      const t = ((p[0] - x) * dx + (p[1] - y) * dy) / (dx * dx + dy * dy);
+      if (t > 1) { x = b[0]; y = b[1]; } else if (t > 0) { x += dx * t; y += dy * t; }
+    }
+    return sq(p[0] - x) + sq(p[1] - y);
+  };
+  const tol2 = tol * tol;
+  const dp = (pts, first, last, out) => {
+    let maxD = tol2, idx = -1;
+    for (let i = first + 1; i < last; i++) {
+      const d = distSeg(pts[i], pts[first], pts[last]);
+      if (d > maxD) { idx = i; maxD = d; }
+    }
+    if (idx !== -1) { dp(pts, first, idx, out); out.push(pts[idx]); dp(pts, idx, last, out); }
+  };
+  const out = [puntos[0]];
+  dp(puntos, 0, puntos.length - 1, out);
+  out.push(puntos[puntos.length - 1]);
+  return out.length >= 3 ? out : puntos;
+}
+
 /** Convierte una fila de nax_cuarteles en un lote del mapa. */
 export function cuartelALote(c) {
   const partes = partesDe(c?.geometria);
   if (!partes.length || !partes[0]?.length) return null;
   const anillo = anilloAbierto(partes[0][0]); // [lon, lat]
   if (anillo.length < 3) return null;
-  const coords = anillo.map(([lon, lat]) => [lat, lon]);
+  const coords = simplificarAnillo(anillo).map(([lon, lat]) => [lat, lon]);
   const lat = anillo.reduce((s, p) => s + p[1], 0) / anillo.length;
   const lon = anillo.reduce((s, p) => s + p[0], 0) / anillo.length;
   const seg = c.n_segmento ?? c.enlace ?? '';

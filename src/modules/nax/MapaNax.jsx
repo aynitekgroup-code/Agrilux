@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { MapContainer, TileLayer, Polygon, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { ChevronLeft, ChevronRight, Cloud, X, ArrowLeft, Loader2, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Cloud, X, ArrowLeft, Loader2, RefreshCw, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../lib/AuthContext';
 import { generarLotesDemo, fechasDemo, valorDemo, nubosidadDemo } from './mapaDemo';
@@ -95,6 +95,8 @@ export default function MapaNax() {
   const [fechaIdx, setFechaIdx] = useState(fechas.length - 1);
   const [sel, setSel] = useState(null);
   const [divisionSel, setDivisionSel] = useState('todas');
+  const [campoSel, setCampoSel] = useState('todos');
+  const [busqueda, setBusqueda] = useState('');
   const [selIdx, setSelIdx] = useState(null);
   const [selCargando, setSelCargando] = useState(false);
 
@@ -126,7 +128,7 @@ export default function MapaNax() {
   useEffect(() => {
     if (nivel !== 'cuartel' || fuente !== 'real' || !empresa || !divisionSel || divisionSel === 'todas') return undefined;
     let vivo = true;
-    setCuartelesCargando(true); setSel(null); setIdxReal({});
+    setCuartelesCargando(true); setSel(null); setIdxReal({}); setCampoSel('todos');
     cargarCuarteles(empresa, divisionSel)
       .then((cs) => { if (vivo) setCuarteles(cs); })
       .catch(() => { if (vivo) setCuarteles([]); })
@@ -140,10 +142,22 @@ export default function MapaNax() {
     return [...set].sort((a, b) => a.localeCompare(b, 'es'));
   }, [lotes, nivel, divCuarteles]);
 
+  // Campos disponibles para el filtro anidado (modo cuartel).
+  const campos = useMemo(() => {
+    if (nivel !== 'cuartel') return [];
+    const set = new Set(cuarteles.map((c) => c.campo).filter(Boolean));
+    return [...set].sort((a, b) => a.localeCompare(b, 'es'));
+  }, [nivel, cuarteles]);
+
   const lotesVisibles = useMemo(() => {
-    if (nivel === 'cuartel') return cuarteles;
-    return divisionSel === 'todas' ? lotes : lotes.filter((l) => l.division === divisionSel);
-  }, [nivel, cuarteles, lotes, divisionSel]);
+    let base = nivel === 'cuartel'
+      ? cuarteles
+      : (divisionSel === 'todas' ? lotes : lotes.filter((l) => l.division === divisionSel));
+    if (nivel === 'cuartel' && campoSel !== 'todos') base = base.filter((l) => l.campo === campoSel);
+    const q = busqueda.trim().toLowerCase();
+    if (q) base = base.filter((l) => `${l.nombre} ${l.campo || ''} ${l.variedad || ''}`.toLowerCase().includes(q));
+    return base;
+  }, [nivel, cuarteles, lotes, divisionSel, campoSel, busqueda]);
 
   const bounds = useMemo(() => {
     const all = lotesVisibles.flatMap((l) => l.coords);
@@ -265,6 +279,30 @@ export default function MapaNax() {
             </label>
           )}
 
+          {nivel === 'cuartel' && campos.length > 1 && (
+            <label className="block">
+              <span className="text-[11px] font-medium text-slate-500">Campo</span>
+              <select
+                value={campoSel}
+                onChange={(e) => { setCampoSel(e.target.value); setSel(null); }}
+                className="mt-0.5 w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+              >
+                <option value="todos">Todos ({campos.length})</option>
+                {campos.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+          )}
+
+          <label className="relative block">
+            <Search size={14} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder={nivel === 'cuartel' ? 'Buscar cuartel, campo o variedad…' : 'Buscar campo…'}
+              className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-7 pr-2 text-sm focus:border-emerald-500 focus:outline-none"
+            />
+          </label>
+
           {cuartelesCargando && (
             <p className="flex items-center gap-1.5 text-[11px] text-slate-500"><Loader2 size={12} className="animate-spin" /> Cargando cuarteles…</p>
           )}
@@ -313,7 +351,7 @@ export default function MapaNax() {
 
         {/* ─── Mapa (derecha) ─── */}
         <div className="relative min-h-[320px] flex-1 overflow-hidden rounded-2xl border border-slate-200">
-          <MapContainer bounds={bounds} className="h-full w-full" zoomControl={false} style={{ background: '#0b1220' }}>
+          <MapContainer bounds={bounds} preferCanvas className="h-full w-full" zoomControl={false} style={{ background: '#0b1220' }}>
             <TileLayer attribution="&copy; Esri" url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" maxZoom={19} />
             <FitBounds bounds={bounds} />
             {pintado.map(({ lote, color, estimado, rgb }) => {
