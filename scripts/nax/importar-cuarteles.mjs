@@ -14,14 +14,11 @@
  * La service_role key ignora RLS. Es idempotente: upsert por (empresa_id, source_key).
  */
 import fs from 'fs';
-import path from 'path';
-import { createRequire } from 'module';
 
 if (typeof globalThis.self === 'undefined') globalThis.self = globalThis;
 
-const require = createRequire(import.meta.url);
-const { createClient } = require('@supabase/supabase-js');
-const shp = await import('shpjs'); // resuelve shpjs del proyecto
+const { createClient } = await import('@supabase/supabase-js');
+const shp = await import('shpjs'); // resuelve shpjs del proyecto (export "import" -> lib/index.js)
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
