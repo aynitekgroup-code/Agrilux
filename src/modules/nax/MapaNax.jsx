@@ -21,18 +21,22 @@ const HERRAMIENTAS_MAPA = [
   { id: 'rgb', label: 'Fotografía RGB', modo: 'rgb', desc: 'Imagen en color natural' },
 ];
 
+// Escala de mejor a peor pedida por agronomía: azulados = bueno, rojizos = malo.
+const ESCALA = ['#a9c8ff', '#0070ff', '#e69800', '#e60000'];
+const SIN_DATO = '#94a3b8';
+
 const LEYENDAS = {
   agua: [
-    { c: '#2563eb', l: 'Ganando o manteniendo agua' },
-    { c: '#06b6d4', l: '1 imagen perdiendo agua' },
-    { c: '#f59e0b', l: '2 imágenes perdiendo agua' },
-    { c: '#ef4444', l: '3 imágenes perdiendo agua' },
+    { c: ESCALA[0], l: 'Ganando o manteniendo agua' },
+    { c: ESCALA[1], l: '1 imagen perdiendo agua' },
+    { c: ESCALA[2], l: '2 imágenes perdiendo agua' },
+    { c: ESCALA[3], l: '3 imágenes perdiendo agua' },
   ],
   optimo: [
-    { c: '#16a34a', l: 'Óptimo' },
-    { c: '#84cc16', l: 'Vigilancia' },
-    { c: '#f59e0b', l: 'Alerta' },
-    { c: '#ef4444', l: 'Crítico' },
+    { c: ESCALA[0], l: 'Óptimo' },
+    { c: ESCALA[1], l: 'Vigilancia' },
+    { c: ESCALA[2], l: 'Alerta' },
+    { c: ESCALA[3], l: 'Crítico' },
   ],
 };
 
@@ -44,10 +48,10 @@ function colorPorValor(v, modo) {
   return esc[3].c;
 }
 function colorNdvi(n) {
-  if (n >= 0.6) return '#16a34a';
-  if (n >= 0.4) return '#84cc16';
-  if (n >= 0.2) return '#f59e0b';
-  return '#ef4444';
+  if (n >= 0.6) return ESCALA[0];
+  if (n >= 0.4) return ESCALA[1];
+  if (n >= 0.2) return ESCALA[2];
+  return ESCALA[3];
 }
 function mediana(arr) {
   if (!arr.length) return 0;
@@ -172,7 +176,7 @@ export default function MapaNax() {
     if (ndviRealActivo) {
       const r = idxReal[l.id];
       if (r && r.ndvi != null) return { lote: l, color: colorNdvi(r.ndvi), estimado: !r.real };
-      return { lote: l, color: '#94a3b8', estimado: true };
+      return { lote: l, color: SIN_DATO, estimado: true };
     }
     if (esRgb) return { lote: l, color: '#e2e8f0', rgb: true };
     const v = valorDemo(l.id, herr.id, fechaIdx);
@@ -361,7 +365,7 @@ export default function MapaNax() {
                   key={lote.id}
                   positions={lote.coords}
                   eventHandlers={{ click: () => seleccionar(lote) }}
-                  pathOptions={{ color: activo ? '#ffffff' : color, weight: activo ? 3 : 1, dashArray: estimado && !rgb ? '4' : undefined, fillColor: color, fillOpacity: rgb ? 0 : estimado ? 0.35 : 0.6 }}
+                  pathOptions={{ color: activo ? '#ffffff' : rgb ? color : '#1e293b', weight: activo ? 3 : 1, dashArray: estimado && !rgb ? '4' : undefined, fillColor: color, fillOpacity: rgb ? 0 : estimado ? 0.5 : 0.75 }}
                 />
               );
             })}
@@ -403,7 +407,7 @@ export default function MapaNax() {
           {!esRgb && (
             <div className="absolute bottom-3 right-3 z-[1200] flex max-w-[15rem] flex-col items-end gap-1">
               {leyenda.map((e) => (
-                <span key={e.l} className="rounded-md px-2 py-1 text-[11px] font-medium text-white shadow" style={{ background: e.c }}>{e.l}</span>
+                <span key={e.l} className="rounded-md px-2 py-1 text-[11px] font-medium shadow" style={{ background: e.c, color: e.c === ESCALA[0] || e.c === ESCALA[2] ? '#0f172a' : '#ffffff' }}>{e.l}</span>
               ))}
             </div>
           )}
