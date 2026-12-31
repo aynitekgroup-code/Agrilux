@@ -135,13 +135,22 @@ export async function cargarDivisionesCuarteles(empresaId) {
 /** Carga los cuarteles de una división desde nax_cuarteles. */
 export async function cargarCuarteles(empresaId, division) {
   if (!empresaId || !division) return [];
-  const { data, error } = await supabase
-    .from('nax_cuarteles')
-    .select('id,enlace,n_segmento,division,anexo,campo,variedad,estado,area_ha,geometria')
-    .eq('empresa_id', empresaId)
-    .eq('division', division);
-  if (error) throw error;
-  return (data || []).map(cuartelALote).filter(Boolean);
+  // Supabase devuelve como máximo 1000 filas por consulta: hay que paginar.
+  const PAGINA = 1000;
+  const filas = [];
+  for (let desde = 0; ; desde += PAGINA) {
+    const { data, error } = await supabase
+      .from('nax_cuarteles')
+      .select('id,enlace,n_segmento,division,anexo,campo,variedad,estado,area_ha,geometria')
+      .eq('empresa_id', empresaId)
+      .eq('division', division)
+      .order('id')
+      .range(desde, desde + PAGINA - 1);
+    if (error) throw error;
+    filas.push(...(data || []));
+    if (!data || data.length < PAGINA) break;
+  }
+  return filas.map(cuartelALote).filter(Boolean);
 }
 
 /** Ejecuta fn sobre items con un máximo de `limit` en paralelo. */
