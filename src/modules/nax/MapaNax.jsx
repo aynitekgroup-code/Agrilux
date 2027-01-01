@@ -243,9 +243,9 @@ export default function MapaNax() {
         </div>
       )}
 
-      <div className="flex flex-col gap-3 lg:flex-row" style={{ height: '80vh', minHeight: 520 }}>
+      <div className="flex flex-col gap-3 lg:h-[80vh] lg:min-h-[560px] lg:flex-row">
         {/* ─── Panel de análisis (izquierda, estilo NAX) ─── */}
-        <aside className="shrink-0 space-y-3 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 lg:w-[340px]">
+        <aside className="shrink-0 space-y-3 rounded-2xl lg:overflow-y-auto border border-slate-200 bg-white p-3 lg:w-[340px]">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">Herramientas satelitales</p>
             <h2 className="text-lg font-bold text-slate-900">{herr.label}</h2>
@@ -353,8 +353,32 @@ export default function MapaNax() {
           )}
         </aside>
 
-        {/* ─── Mapa (derecha) ─── */}
-        <div className="relative min-h-[320px] flex-1 overflow-hidden rounded-2xl border border-slate-200">
+        {/* ─── Mapa (derecha). Los controles van fuera del mapa para que nunca se superpongan. ─── */}
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            {HERRAMIENTAS_MAPA.map((h) => (
+              <button
+                key={h.id}
+                onClick={() => setHerr(h)}
+                aria-pressed={herr.id === h.id}
+                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${herr.id === h.id ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}
+              >{h.label}</button>
+            ))}
+          </div>
+
+          {!ndviRealActivo && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-slate-500">Fecha de imagen</span>
+              <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-1 py-0.5">
+                <button onClick={() => setFechaIdx((i) => Math.max(0, i - 1))} disabled={fechaIdx === 0} className="rounded-md p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30" aria-label="Fecha anterior"><ChevronLeft size={18} /></button>
+                <span className="min-w-24 text-center text-sm font-semibold text-slate-800">{fechas[fechaIdx]}</span>
+                <button onClick={() => setFechaIdx((i) => Math.min(fechas.length - 1, i + 1))} disabled={fechaIdx === fechas.length - 1} className="rounded-md p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30" aria-label="Fecha siguiente"><ChevronRight size={18} /></button>
+              </div>
+              {stats.nubosidad != null && <span className="flex items-center gap-1 text-xs font-medium text-slate-600"><Cloud size={13} /> {stats.nubosidad}%</span>}
+            </div>
+          )}
+
+        <div className="relative h-[60vh] min-h-[380px] overflow-hidden rounded-2xl border border-slate-200 lg:h-auto lg:min-h-0 lg:flex-1">
           <MapContainer bounds={bounds} preferCanvas className="h-full w-full" zoomControl={false} style={{ background: '#0b1220' }}>
             <TileLayer attribution="&copy; Esri" url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" maxZoom={19} />
             <FitBounds bounds={bounds} />
@@ -375,42 +399,6 @@ export default function MapaNax() {
           <Link to="/nax" className={`${flot} absolute left-3 top-3 z-[1200] flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-white`}>
             <ArrowLeft size={16} /> Catálogo
           </Link>
-
-          {/* tarjeta del modelo + pestañas abajo (estilo NAX) */}
-          <div className="absolute bottom-3 left-3 z-[1200] max-w-[min(70vw,560px)]">
-            <div className={`${flot} mb-2 px-3 py-2`}>
-              <p className="text-sm font-semibold text-slate-900">{herr.label}</p>
-              <p className="text-[11px] text-slate-500">{herr.desc}</p>
-            </div>
-            <div className="flex gap-1.5 overflow-x-auto pb-1">
-              {HERRAMIENTAS_MAPA.map((h) => (
-                <button
-                  key={h.id}
-                  onClick={() => setHerr(h)}
-                  className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium shadow-sm transition ${herr.id === h.id ? 'bg-emerald-700 text-white' : 'bg-white/95 text-slate-700 hover:bg-white'}`}
-                >{h.label}</button>
-              ))}
-            </div>
-          </div>
-
-          {/* selector de fecha (abajo centro) */}
-          {!ndviRealActivo && (
-            <div className={`${flot} absolute bottom-3 left-1/2 z-[1200] flex -translate-x-1/2 items-center gap-2 px-2 py-1.5`}>
-              <button onClick={() => setFechaIdx((i) => Math.max(0, i - 1))} disabled={fechaIdx === 0} className="rounded-md p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30" aria-label="Fecha anterior"><ChevronLeft size={18} /></button>
-              <span className="min-w-28 text-center text-sm font-semibold text-slate-800">{fechas[fechaIdx]}</span>
-              <button onClick={() => setFechaIdx((i) => Math.min(fechas.length - 1, i + 1))} disabled={fechaIdx === fechas.length - 1} className="rounded-md p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30" aria-label="Fecha siguiente"><ChevronRight size={18} /></button>
-              {stats.nubosidad != null && <span className="ml-1 flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600"><Cloud size={13} /> {stats.nubosidad}%</span>}
-            </div>
-          )}
-
-          {/* leyenda (abajo derecha, pills de color) */}
-          {!esRgb && (
-            <div className="absolute bottom-3 right-3 z-[1200] flex max-w-[15rem] flex-col items-end gap-1">
-              {leyenda.map((e) => (
-                <span key={e.l} className="rounded-md px-2 py-1 text-[11px] font-medium shadow" style={{ background: e.c, color: e.c === ESCALA[0] || e.c === ESCALA[2] ? '#0f172a' : '#ffffff' }}>{e.l}</span>
-              ))}
-            </div>
-          )}
 
           {/* detalle del lote */}
           {sel && (
@@ -441,6 +429,15 @@ export default function MapaNax() {
                   ) : <p className="pt-1 text-xs text-slate-500">No se pudo obtener el índice del lote.</p>
                 ) : (!esRgb && <Stat k={herr.label} v={fmtValor(valorDemo(sel.id, herr.id, fechaIdx), herr.modo)} />)}
               </div>
+            </div>
+          )}
+        </div>
+
+          {!esRgb && (
+            <div className="flex flex-wrap gap-1.5">
+              {leyenda.map((e) => (
+                <span key={e.l} className="rounded-md px-2 py-1 text-[11px] font-medium" style={{ background: e.c, color: e.c === ESCALA[0] || e.c === ESCALA[2] ? '#0f172a' : '#ffffff' }}>{e.l}</span>
+              ))}
             </div>
           )}
         </div>
