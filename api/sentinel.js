@@ -6,9 +6,14 @@
  */
 
 import zlib from 'zlib';
+import {
+  DIAS_BUSQUEDA, EVALSCRIPT_ESTADISTICAS, EVALSCRIPT_GRILLA, areaAnillo,
+  centroCelda, decodificarByte, elegirFecha, leerEstadisticas,
+} from '../src/lib/sentinelEspectral.js';
 
 const SENTINEL_WMS_CDSE = 'https://sh.dataspace.copernicus.eu/ogc/wms';
 const SENTINEL_PROCESS_URL = 'https://sh.dataspace.copernicus.eu/api/v1/process';
+const SENTINEL_STATS_URL = 'https://sh.dataspace.copernicus.eu/statistics/v1';
 const CDSE_TOKEN_URL = 'https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token';
 const GRID_SIZE = 10;
 
@@ -60,6 +65,11 @@ function bbox3857FromLatLonBox(box) {
   const sw = latLonTo3857(box.minLat, box.minLon);
   const ne = latLonTo3857(box.maxLat, box.maxLon);
   return [sw[0], sw[1], ne[0], ne[1]];
+}
+
+/** Rango de un solo día, para que mapa y foto usen la misma imagen que el promedio. */
+function rangoDia(fecha) {
+  return { from: `${fecha}T00:00:00Z`, to: `${fecha}T23:59:59Z` };
 }
 
 function rangoTiempoProcess() {
@@ -149,23 +159,6 @@ function evaluatePixel(sample) {
   return [2.5 * sample.B04, 2.5 * sample.B03, 2.5 * sample.B02];
 }`;
 
-const EVALSCRIPT_INDICES = `//VERSION=3
-function setup() {
-  return {
-    input: [{ bands: ["B04", "B05", "B08"], units: "REFLECTANCE" }, "dataMask"],
-    output: { bands: 3, sampleType: "UINT8" },
-  };
-}
-function evaluatePixel(samples) {
-  if (samples[1] === 0) return [0, 0, 0];
-  const s = samples[0];
-  const ndvi = (s.B08 - s.B04) / (s.B08 + s.B04 + 1e-6);
-  const msavi2 = (2 * s.B08 + 1 - Math.sqrt(Math.pow(2 * s.B08 + 1, 2) - 8 * (s.B08 - s.B04) + 1e-6)) / 2;
-  const ndre = (s.B08 - s.B05) / (s.B08 + s.B05 + 1e-6);
-  const c = (v) => Math.max(0, Math.min(1, isNaN(v) ? 0 : v));
-  return [Math.round(c(ndvi) * 255), Math.round(c(msavi2) * 255), Math.round(c(ndre) * 255)];
-}`;
-
 function decodePngRgb(buffer) {
   if (buffer.length < 24 || buffer.toString('hex', 0, 8) !== '89504e470d0a1a0a') {
     throw new Error('invalid_png');
@@ -234,8 +227,8 @@ function decodePngRgb(buffer) {
   return { width, height, data: out };
 }
 
-async function callProcessApi(accessToken, bboxArr, width, height, evalscript, accept = 'image/jpeg') {
-  const timeRange = rangoTiempoProcess();
+async function callProcessApi(accessToken, bboxArr, width, height, evalscript, accept = 'image/jpeg', fecha = null) {
+  const timeRange = fecha ? rangoDia(fecha) : rangoTiempoProcess();
   const res = await fetch(SENTINEL_PROCESS_URL, {
     method: 'POST',
     headers: {
@@ -251,7 +244,7 @@ async function callProcessApi(accessToken, bboxArr, width, height, evalscript, a
         },
         data: [{
           type: 'sentinel-2-l2a',
-          dataFilter: { timeRange, maxCloudCoverage: 80 },
+          dataFilter: fecha ? { timeRange } : { timeRange, maxCloudCoverage: 80 },
         }],
       },
       output: { width, height },
@@ -273,7 +266,7 @@ async function callProcessApi(accessToken, bboxArr, width, height, evalscript, a
   return { buffer: Buffer.from(arrayBuffer) };
 }
 
-async function fetchImagenSentinelProcess(lat, lon, radiusKm, accessToken, coordenadas) {
+async function fetchImagenSentinelProcess(lat, lon, radiusKm, accessToken, coordenadas, fecha = null) {
   const latLonBox = bboxLatLon(lat, lon, radiusKm, coordenadas);
   const bboxArr = bbox3857FromLatLonBox(latLonBox);
 
@@ -285,6 +278,7 @@ async function fetchImagenSentinelProcess(lat, lon, radiusKm, accessToken, coord
       512,
       EVALSCRIPT_TRUE_COLOR,
       'image/jpeg',
+      fecha,
     );
     if (result.failed) return result;
 
@@ -305,8 +299,7 @@ function construirMapaCalorEspectral(grid, latLonBox, coordenadas, etapa, indice
 
   for (let gy = 0; gy < height; gy++) {
     for (let gx = 0; gx < width; gx++) {
-      const cellLat = latLonBox.minLat + (gy + 0.5) * (latLonBox.maxLat - latLonBox.minLat) / height;
-      const cellLon = latLonBox.minLon + (gx + 0.5) * (latLonBox.maxLon - latLonBox.minLon) / width;
+      const { lat: cellLat, lon: cellLon } = centroCelda(gx, gy, width, height, latLonBox);
 
       if (coordenadas?.length >= 3 && !puntoEnPoligono(cellLon, cellLat, coordenadas)) continue;
 
@@ -386,81 +379,109 @@ function construirMapaCalorEspectral(grid, latLonBox, coordenadas, etapa, indice
   };
 }
 
+/**
+ * Promedio por fecha de los píxeles de 10 m dentro del polígono, sin nubes.
+ * Devuelve la fecha elegida o { failed }.
+ */
+async function fetchPromedioPoligono(latLonBox, coordenadas, accessToken) {
+  const [x0, y0, x1, y1] = bbox3857FromLatLonBox(latLonBox);
+  const caja = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const anillo = coordenadas?.length >= 3 ? coordenadas.map(([lo, la]) => latLonTo3857(la, lo)) : caja;
+  const [px, py] = anillo[0];
+  const [ux, uy] = anillo[anillo.length - 1];
+  const cerrado = px === ux && py === uy ? anillo : [...anillo, anillo[0]];
+  // 10 m; en zonas muy grandes se agranda para no superar el límite de la API.
+  const res = Math.max(10, Math.ceil(Math.max(x1 - x0, y1 - y0) / 1000));
+  const hasta = new Date();
+  const desde = new Date(hasta.getTime() - DIAS_BUSQUEDA * 86_400_000);
+  const dia = (d) => `${d.toISOString().slice(0, 10)}T00:00:00Z`;
+
+  const r = await fetch(SENTINEL_STATS_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      input: {
+        bounds: {
+          geometry: { type: 'Polygon', coordinates: [cerrado] },
+          properties: { crs: 'http://www.opengis.net/def/crs/EPSG/0/3857' },
+        },
+        data: [{ type: 'sentinel-2-l2a', dataFilter: {} }],
+      },
+      aggregation: {
+        timeRange: { from: dia(desde), to: dia(new Date(hasta.getTime() + 86_400_000)) },
+        aggregationInterval: { of: 'P1D' },
+        evalscript: EVALSCRIPT_ESTADISTICAS,
+        resx: res,
+        resy: res,
+      },
+    }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!r.ok) {
+    return { failed: true, error: (await r.text()).slice(0, 300), status: r.status };
+  }
+  const fechas = leerEstadisticas(await r.json(), areaAnillo(anillo) / (res * res));
+  const elegida = elegirFecha(fechas);
+  if (!elegida) return { failed: true, error: 'sin_imagen_despejada', fechas_revisadas: fechas.length };
+  return { ...elegida, resolucion: res };
+}
+
+/** Grilla de 10x10 de la fecha elegida, solo para el mapa de calor. */
+async function fetchMapaCalor(latLonBox, coordenadas, etapaInfo, accessToken, fecha) {
+  const result = await callProcessApi(
+    accessToken, bbox3857FromLatLonBox(latLonBox), GRID_SIZE, GRID_SIZE, EVALSCRIPT_GRILLA, 'image/png', fecha,
+  );
+  if (result.failed) return null;
+  const png = decodePngRgb(result.buffer);
+  if (png.width !== GRID_SIZE || png.height !== GRID_SIZE) return null;
+  const celdasRaw = [];
+  for (let i = 0; i < GRID_SIZE * GRID_SIZE; i++) {
+    const [ndvi, msavi2, ndre] = [0, 1, 2].map((k) => decodificarByte(png.data[i * 3 + k]));
+    celdasRaw.push({ valid: ndvi !== null, ndvi, msavi2, ndre });
+  }
+  return construirMapaCalorEspectral(
+    { width: GRID_SIZE, height: GRID_SIZE, celdasRaw },
+    latLonBox, coordenadas, etapaInfo.etapa, etapaInfo.indice_recomendado || 'ndvi',
+  );
+}
+
 async function fetchIndicesEspectralesSentinel(lat, lon, radiusKm, coordenadas, cultivo, dias, accessToken) {
   const etapaInfo = determinarEtapaCarlos(cultivo, dias);
   const latLonBox = bboxLatLon(lat, lon, radiusKm, coordenadas);
-  const bboxArr = bbox3857FromLatLonBox(latLonBox);
 
   try {
-    const result = await callProcessApi(
-      accessToken,
-      bboxArr,
-      GRID_SIZE,
-      GRID_SIZE,
-      EVALSCRIPT_INDICES,
-      'image/png',
-    );
-    if (result.failed) return { failed: true, ...result };
-
-    const png = decodePngRgb(result.buffer);
-    if (png.width !== GRID_SIZE || png.height !== GRID_SIZE) {
-      return { failed: true, error: 'unexpected_grid_size' };
-    }
-
-    const celdasRaw = [];
-    let validCount = 0;
-    for (let gy = 0; gy < GRID_SIZE; gy++) {
-      for (let gx = 0; gx < GRID_SIZE; gx++) {
-        const i = (gy * GRID_SIZE + gx) * 3;
-        const r = png.data[i];
-        const g = png.data[i + 1];
-        const b = png.data[i + 2];
-        const valid = r + g + b > 0;
-        if (valid) validCount++;
-        celdasRaw.push({
-          valid,
-          ndvi: r / 255,
-          msavi2: g / 255,
-          ndre: b / 255,
-        });
-      }
-    }
-
-    if (validCount < 3) {
-      return { failed: true, error: 'insufficient_valid_pixels', validCount };
-    }
-
-    const indicePrincipal = etapaInfo.indice_recomendado || 'ndvi';
-    const mapaCalor = construirMapaCalorEspectral(
-      { width: GRID_SIZE, height: GRID_SIZE, celdasRaw },
-      latLonBox,
-      coordenadas,
-      etapaInfo.etapa,
-      indicePrincipal,
-    );
-    if (!mapaCalor) return { failed: true, error: 'empty_heatmap' };
-
-    const { ndvi, msavi2, ndre } = mapaCalor.promedios_espectrales;
+    const prom = await fetchPromedioPoligono(latLonBox, coordenadas, accessToken);
+    if (prom.failed) return prom;
+    // Si el mapa de calor falla, el promedio satelital sigue siendo válido.
+    const mapaCalor = await fetchMapaCalor(latLonBox, coordenadas, etapaInfo, accessToken, prom.fecha).catch(() => null);
 
     return {
       source: 'sentinel-2-l2a',
-      ndvi,
-      msavi2,
-      ndre,
-      ndvi_promedio: parseFloat(ndvi.toFixed(2)),
-      msavi2_promedio: parseFloat(msavi2.toFixed(2)),
-      ndre_promedio: parseFloat(ndre.toFixed(2)),
+      ndvi: prom.ndvi,
+      msavi2: prom.msavi2,
+      ndre: prom.ndre,
+      ndvi_promedio: parseFloat(prom.ndvi.toFixed(2)),
+      msavi2_promedio: parseFloat(prom.msavi2.toFixed(2)),
+      ndre_promedio: parseFloat(prom.ndre.toFixed(2)),
       ...etapaInfo,
       indices_disponibles: ['msavi2', 'ndvi', 'ndre'],
       mapa_calor: mapaCalor,
       dias_desde_siembra: Number(dias) || 0,
       coords_usadas: { lat, lon },
-      valid_pixels: validCount,
+      valid_pixels: prom.pixeles,
+      fecha_imagen: prom.fecha,
+      cobertura_despejada: parseFloat(prom.cobertura.toFixed(2)),
+      resolucion_indices_m: prom.resolucion,
     };
   } catch (e) {
     return { failed: true, error: e.message };
   }
 }
+
 async function fetchImagenSentinelWMS(instanceId, lat, lon, radiusKm, accessToken) {
   const bbox3857 = bboxWebMercator(lat, lon, radiusKm);
   const time = rangoTiempoWMS();
@@ -833,6 +854,8 @@ function generarAnalisisCompleto(lat, lon, radiusKm, ndviValues, indicesExtra = 
     coords_usadas: indicesExtra.coords_usadas || { lat, lon },
     coords_fuente: indicesExtra.coords_fuente || 'centro',
     resolucion_m: indicesExtra.resolucion_m ?? null,
+    fecha_imagen: indicesExtra.fecha_imagen ?? null,
+    cobertura_despejada: indicesExtra.cobertura_despejada ?? null,
     nivel_salud: nivelSalud,
     color,
     recomendacion,
@@ -913,12 +936,12 @@ export default async function handler(req, res) {
     if (tokenResult.error) sentinelDebug.oauth_error = tokenResult.error;
 
     if (cachedToken) {
-      const [espectrales, processImg] = await Promise.all([
-        fetchIndicesEspectralesSentinel(
-          lat, lon, radiusKm, coordenadas, cultivo, dias, cachedToken,
-        ),
-        fetchImagenSentinelProcess(lat, lon, radiusKm, cachedToken, coordenadas),
-      ]);
+      const espectrales = await fetchIndicesEspectralesSentinel(
+        lat, lon, radiusKm, coordenadas, cultivo, dias, cachedToken,
+      );
+      const processImg = await fetchImagenSentinelProcess(
+        lat, lon, radiusKm, cachedToken, coordenadas, espectrales?.fecha_imagen || null,
+      );
 
       if (espectrales && !espectrales.failed) {
         indicesCompletos = espectrales;
@@ -949,6 +972,8 @@ export default async function handler(req, res) {
           coords_fuente: coordsFuente,
           resolucion_m: 10,
           indices_source: indicesSource,
+          fecha_imagen: indicesCompletos.fecha_imagen,
+          cobertura_despejada: indicesCompletos.cobertura_despejada,
         };
         const analisis = generarAnalisisCompleto(lat, lon, radiusKm, [indicesCompletos.ndvi], extra);
 
@@ -962,7 +987,8 @@ export default async function handler(req, res) {
           generated_at: new Date().toISOString(),
           note: indicesSource === 'sentinel-2-l2a'
             ? 'Imagen e índices NDVI/MSAVI2/NDRE calculados desde bandas Sentinel-2 L2A (10 m).'
-            : undefined,
+            : 'Índices estimados: no se obtuvo un cálculo satelital para esta zona.',
+          indices_error: indicesSource === 'sentinel-2-l2a' ? undefined : sentinelDebug.indices?.error,
         });
       }
       sentinelDebug.process = processImg;
@@ -990,6 +1016,8 @@ export default async function handler(req, res) {
     coords_fuente: coordsFuente,
     resolucion_m: null,
     indices_source: indicesSource,
+    fecha_imagen: indicesCompletos.fecha_imagen,
+    cobertura_despejada: indicesCompletos.cobertura_despejada,
   };
 
   if (hasSentinelAuth && cachedToken && SENTINEL_INSTANCE_ID) {

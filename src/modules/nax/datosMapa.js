@@ -66,6 +66,8 @@ export async function cargarIndiceReal(lote, { dias = 0 } = {}) {
     nivel: data?.nivel_salud || null,
     recomendacion: data?.recomendacion || null,
     resolucion_m: data?.resolucion_m ?? null,
+    fecha: data?.fecha_imagen ?? null,
+    cobertura: data?.cobertura_despejada ?? null,
   };
 }
 

@@ -422,6 +422,8 @@ export default function MapaNax() {
                       {selIdx.msavi2 != null && <Stat k="MSAVI2" v={selIdx.msavi2.toFixed(2)} />}
                       {selIdx.ndre != null && <Stat k="NDRE" v={selIdx.ndre.toFixed(2)} />}
                       {selIdx.nivel && <Stat k="Estado" v={selIdx.nivel} />}
+                      {selIdx.real && selIdx.fecha && <Stat k="Imagen del" v={selIdx.fecha} />}
+                      {selIdx.real && selIdx.cobertura != null && <Stat k="Sin nubes" v={`${Math.round(selIdx.cobertura * 100)}%`} />}
                       <span className={`mt-1 inline-block rounded px-1.5 py-0.5 text-[11px] font-medium ${selIdx.real ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
                         {selIdx.real ? 'Sentinel-2 real' : 'Estimado (sin imagen)'}
                       </span>
